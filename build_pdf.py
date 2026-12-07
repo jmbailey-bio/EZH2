@@ -65,16 +65,16 @@ FIGURE_CAPTIONS = {
     ),
     "figures/fig3_ezh2_faers_safety.png": (
         "Figure 3. 27-Quarter Primary FDA FAERS Pharmacovigilance (2020Q1–2026Q3, N = 9,779,939 Surviving Cases; "
-        "60,429 DELET Purged; ROLE_COD = DN Excluded; Zero Non-Malignancy Indication Leakage), Co-Reporting Audits, "
+        "60,429 DELET Purged; ROLE_COD = DN Excluded; Adjudicated Single-Lineage Strata), Co-Reporting Audits, "
         "and Pre/Post-Withdrawal Trajectory. (A) Log-scale tazemetostat ROR (95% CI; left arrow '<' marks lower CI "
-        "truncated at 0.012 on 0-event strict sarcoma neutropenia [true 95% CI 0.0006–0.16]) comparing Global PS "
-        "(N = 1,471), Lymphoma/NHL (N = 736 vs. 107,520), and Strict Sarcoma (N = 343 vs. 10,666; excluding CNS "
-        "AT/RT and KICS), separating indication-inverted 5-PT neutropenia/mortality signals from persistent fatigue, "
-        "GI, dysgeusia, infection, and strict sarcoma hemorrhage (ROR 2.50, q = 0.0044). (B) Observational co-reporting "
-        "ORs for lenalidomide (All PS n = 25, OR 12.93 [4.08–40.93], q = 0.0078; Lymphoma/NHL n = 24, OR 9.29 "
-        "[2.83–30.52], q = 0.044; median 0.0 d start-date delta in 3/25 paired THER records), CYP3A4 inhibitors "
-        "(†infection confounded by protopathic antimicrobials at +21.0 d in 5/115 paired starts), and statin/levothyroxine "
-        "negative controls (healthy-user mortality OR 0.37). (C) Annual trajectory showing 2026 volume collapse and "
+        "truncated at 0.0055 on 0-event strict sarcoma neutropenia [true ROR 0.010, 95% CI 0.0006–0.16]) comparing Global PS "
+        "(N = 1,471), Lymphoma/NHL (N = 734 vs. 106,366), and Strict Sarcoma (N = 341 vs. 10,635; excluding CNS "
+        "AT/RT, KICS, and competing-primary sequences), separating indication-inverted 5-PT neutropenia/mortality signals from persistent fatigue, "
+        "GI, dysgeusia, infection, and strict sarcoma hemorrhage (ROR 2.52, q = 0.0041). (B) Observational co-reporting "
+        "ORs for lenalidomide (All PS n = 25, OR 12.93 [4.08–40.93], q = 0.0078; Lymphoma/NHL n = 24, OR 9.27 "
+        "[2.82–30.43], q = 0.044; median 0.0 d start-date delta in 3/25 paired THER records), CYP3A4 inhibitors "
+        "(†possible protopathic antimicrobial bias; +21.0 d drug-start delta in 5/115 reports without onset times), and statin/levothyroxine "
+        "negative controls (possible healthy-user mortality bias OR 0.37). (C) Annual trajectory showing 2026 volume collapse and "
         "post-March 6, 2026 withdrawal SPM reporting surge (3/60 [5.0%] post-withdrawal vs. 4/1,411 [0.28%] pre-withdrawal)."
     ),
     "figures/fig4_ezh2_structure_protac.png": (
@@ -104,7 +104,7 @@ def make_figure_html(rel_path: str, max_h_in: float) -> str:
     cap = cap.replace("EZH2-DEG-1..6", '<span class="ci-nowrap">EZH2&#8209;DEG&#8209;1..6</span>')
     return (
         f'<figure class="pub-fig">\n'
-        f'  <img src="{img_to_data_uri(rel_path)}" style="width:100%;max-height:{max_h_in}in;object-fit:contain;" alt="{cap[:60]}" />\n'
+        f'  <img src="{img_to_data_uri(rel_path)}" style="width:7.44in;height:auto;display:block;margin:0 auto;" alt="{cap[:60]}" />\n'
         f'  <figcaption>{cap}</figcaption>\n'
         f'</figure>\n'
     )

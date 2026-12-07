@@ -113,10 +113,11 @@ CONCOMITANT_PATTERNS: dict[str, re.Pattern[str]] = {
 
 # Strictly word-bounded (\b) indication regexes + comprehensive non-malignancy exclusion guard
 NON_MALIGNANCY_EXCL_RE = re.compile(
-    r"\b(CANCER PAIN|TUMOUR PAIN|TUMOR PAIN|CANCER SURGERY|BENIGN|SCREENING|"
+    r"\b(CANCER PAIN|TUMOUR PAIN|TUMOR PAIN|CANCER SURGERY|SARCOMA EXCISION|BENIGN|SCREENING|"
     r"PROPHYLAXIS|PREVENTION|DIAGNOSTIC|VACCINATION|HISTORY OF|IN REMISSION|"
     r"AUTOIMMUNE LYMPHOPROLIFERATIVE|X-LINKED LYMPHOPROLIFERATIVE|"
-    r"KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME|"
+    r"KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME|IMMUNE RECONSTITUTION INFLAMMATORY SYNDROME|"
+    r"ANAPLASTIC LYMPHOMA KINASE|GENE MUTATION|GENE FUSION|GENE REARRANGEMENT|"
     r"TUMOU?R LYSIS SYNDROME|TUMOU?R NECROSIS FACTOR|TUMOU?R NECROSIS\b|"
     r"TUMOU?R MARKER|ANTI-MELANOMA DIFFERENTIATION-ASSOCIATED PROTEIN|"
     r"ADRENAL REST TUMOU?R|HEREDITARY NON-POLYPOSIS COLORECTAL CANCER SYNDROME|"
@@ -127,8 +128,21 @@ LYMPHOMA_NHL_RE = re.compile(
     r"\b(FOLLICULAR LYMPHOMA|NON-HODGKIN'?S? LYMPHOMA|DIFFUSE LARGE B-CELL LYMPHOMA|"
     r"B-CELL LYMPHOMA|MARGINAL ZONE LYMPHOMA|MANTLE CELL LYMPHOMA|SMALL LYMPHOCYTIC LYMPHOMA|"
     r"BURKITT'?S? LYMPHOMA|LYMPHOMA|DLBCL|WALDENSTROM|T-CELL LYMPHOMA|PERIPHERAL T-CELL LYMPHOMA|"
-    r"ADULT T-CELL LEUKA?EMIA|CUTANEOUS T-CELL LYMPHOMA|HODGKIN'?S? LYMPHOMA|"
-    r"POST TRANSPLANT LYMPHOPROLIFERATIVE|LYMPHOPROLIFERATIVE DISORDER)\b"
+    r"ADULT T-CELL LEUKA?EMIA|CUTANEOUS T-CELL LYMPHOMA|HODGKIN'?S? LYMPHOMA)\b"
+)
+COMPETING_NON_LYMPHOMA_RE = re.compile(
+    r"\b(CARCINOMA|ADENOCARCINOMA|MELANOMA|MYELOMA|GLIOBLASTOMA|GLIOMA|ASTROCYTOMA|SARCOMA|"
+    r"MESOTHELIOMA|NEUROBLASTOMA|NON-SMALL CELL LUNG|SMALL CELL LUNG|LUNG CANCER|BREAST CANCER|"
+    r"PROSTATE CANCER|COLON CANCER|COLORECTAL CANCER|PANCREATIC CANCER|OVARIAN CANCER|"
+    r"GASTRIC CANCER|OESOPHAGEAL CANCER|ESOPHAGEAL CANCER|BLADDER CANCER|ENDOMETRIAL CANCER|"
+    r"THYROID CANCER|HEAD AND NECK CANCER|NASOPHARYNGEAL CANCER|RENAL CELL|HEPATOCELLULAR)\b"
+)
+COMPETING_NON_SARCOMA_RE = re.compile(
+    r"\b(LYMPHOMA|MYELOMA|LEUKA?EMIA|CARCINOMA|ADENOCARCINOMA|MELANOMA|GLIOBLASTOMA|GLIOMA|"
+    r"NON-SMALL CELL LUNG|SMALL CELL LUNG|LUNG CANCER|BREAST CANCER|PROSTATE CANCER|COLON CANCER|"
+    r"COLORECTAL CANCER|PANCREATIC CANCER|OVARIAN CANCER|GASTRIC CANCER|BLADDER CANCER|"
+    r"THYROID CANCER|HEAD AND NECK CANCER|NASAL SINUS CANCER|SALIVARY GLAND CANCER|"
+    r"RENAL CELL|HEPATOCELLULAR)\b"
 )
 EPITHELIOID_SARCOMA_STRICT_RE = re.compile(r"\b(EPITHELIOID SARCOMA)\b")
 RHABDOID_ATRT_RE = re.compile(r"\b(MALIGNANT RHABDOID|RHABDOID TUMO?UR|ATYPICAL TERATOID)\b")
@@ -363,6 +377,12 @@ def run_regex_unit_tests() -> list[dict[str, Any]]:
         ("ATYPICAL TERATOID/RHABDOID TUMOUR OF CNS", "is_sarcoma_incl_rhabdoid", True),
         ("AUTOIMMUNE LYMPHOPROLIFERATIVE SYNDROME", "is_lymphoma_nhl", False),
         ("X-LINKED LYMPHOPROLIFERATIVE SYNDROME", "is_lymphoma_nhl", False),
+        ("POST TRANSPLANT LYMPHOPROLIFERATIVE DISORDER", "is_lymphoma_nhl", False),
+        ("LYMPHOPROLIFERATIVE DISORDER", "is_lymphoma_nhl", False),
+        ("ANAPLASTIC LYMPHOMA KINASE GENE MUTATION", "is_lymphoma_nhl", False),
+        ("ANAPLASTIC LYMPHOMA KINASE GENE AND NUCLEOPHOSMIN GENE FUSION OVEREXPRESSION", "is_lymphoma_nhl", False),
+        ("SARCOMA EXCISION", "is_sarcoma_strict", False),
+        ("IMMUNE RECONSTITUTION INFLAMMATORY SYNDROME ASSOCIATED KAPOSI'S SARCOMA", "is_sarcoma_strict", False),
         ("KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME", "is_sarcoma_strict", False),
         ("KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME", "is_sarcoma_incl_rhabdoid", False),
         ("TUMOUR LYSIS SYNDROME", "is_oncology", False),
@@ -792,9 +812,11 @@ def main() -> None:
 
     for q, zp in zip_paths:
         with zipfile.ZipFile(zp) as zf:
-            # INDI
+            # INDI — adjudicate ALL terms per (PRIMARYID, PS DRUG_SEQ) before stratum assignment
+            # so mixed/competing-primary PS sequences (e.g., FL + ES, DLBCL + myeloma, STS + RCC) are excluded cleanly
             indi_m = find_zip_member(zf, "INDI")
             if indi_m:
+                seq_terms: dict[tuple[int, str], list[str]] = defaultdict(list)
                 with zf.open(indi_m) as f:
                     hdr = [h.strip().upper() for h in f.readline().decode("utf-8", errors="replace").split("$")]
                     i_pid = hdr.index("PRIMARYID")
@@ -815,29 +837,61 @@ def main() -> None:
                         if seq not in pid_ps_seqs_all.get(pid, ()):
                             continue
                         ipt = parts[i_pt].strip().upper()
-                        cls = classify_indication_stratum(ipt)
-                        if cls["is_fl"]:
-                            pid_fl.add(pid)
-                        if cls["is_lymphoma_nhl"]:
-                            pid_lymph.add(pid)
-                        if cls["is_es_strict"]:
-                            pid_es_strict.add(pid)
-                        if cls["is_es_rhabdoid"]:
-                            pid_es_rhab.add(pid)
-                        if cls["is_sarcoma_strict"]:
-                            pid_sarcoma_strict.add(pid)
-                        if cls["is_sarcoma_incl_rhabdoid"]:
-                            pid_sarcoma_incl.add(pid)
-                        if cls["is_oncology"]:
-                            pid_onc.add(pid)
-                        if pid in ps_drug_seqs:
-                            for dkey, dseqs in ps_drug_seqs[pid].items():
-                                if seq in dseqs:
-                                    if dkey == "tazemetostat":
-                                        taz_indi_counter[ipt] += 1
-                                    for sk, flag in cls.items():
-                                        if flag:
-                                            drug_pid_stratum[dkey][sk].add(pid)
+                        if ipt:
+                            seq_terms[(pid, seq)].append(ipt)
+
+                for (pid, seq), ipts in seq_terms.items():
+                    clss = [classify_indication_stratum(t) for t in ipts]
+                    any_fl = any(c["is_fl"] for c in clss)
+                    any_lym = any(c["is_lymphoma_nhl"] for c in clss)
+                    any_es_strict = any(c["is_es_strict"] for c in clss)
+                    any_es_rhab = any(c["is_es_rhabdoid"] for c in clss)
+                    any_sarc_strict = any(c["is_sarcoma_strict"] for c in clss)
+                    any_sarc_incl = any(c["is_sarcoma_incl_rhabdoid"] for c in clss)
+                    any_onc = any(c["is_oncology"] for c in clss)
+
+                    # Detect competing distinct primary malignancies on the SAME PS drug_seq
+                    has_comp_nonlym = any_sarc_incl or any(
+                        bool(COMPETING_NON_LYMPHOMA_RE.search(t)) and not classify_indication_stratum(t)["is_lymphoma_nhl"]
+                        for t in ipts
+                    )
+                    has_comp_nonsarc = any_lym or any(
+                        bool(COMPETING_NON_SARCOMA_RE.search(t)) and not classify_indication_stratum(t)["is_sarcoma_incl_rhabdoid"]
+                        for t in ipts
+                    )
+
+                    adj_cls = {
+                        "is_fl": any_fl and not has_comp_nonlym,
+                        "is_lymphoma_nhl": any_lym and not has_comp_nonlym,
+                        "is_es_strict": any_es_strict and not has_comp_nonsarc,
+                        "is_es_rhabdoid": any_es_rhab and not has_comp_nonsarc,
+                        "is_sarcoma_strict": any_sarc_strict and not has_comp_nonsarc,
+                        "is_sarcoma_incl_rhabdoid": any_sarc_incl and not has_comp_nonsarc,
+                        "is_oncology": any_onc,
+                    }
+                    if adj_cls["is_fl"]:
+                        pid_fl.add(pid)
+                    if adj_cls["is_lymphoma_nhl"]:
+                        pid_lymph.add(pid)
+                    if adj_cls["is_es_strict"]:
+                        pid_es_strict.add(pid)
+                    if adj_cls["is_es_rhabdoid"]:
+                        pid_es_rhab.add(pid)
+                    if adj_cls["is_sarcoma_strict"]:
+                        pid_sarcoma_strict.add(pid)
+                    if adj_cls["is_sarcoma_incl_rhabdoid"]:
+                        pid_sarcoma_incl.add(pid)
+                    if adj_cls["is_oncology"]:
+                        pid_onc.add(pid)
+                    if pid in ps_drug_seqs:
+                        for dkey, dseqs in ps_drug_seqs[pid].items():
+                            if seq in dseqs:
+                                if dkey == "tazemetostat":
+                                    for t in ipts:
+                                        taz_indi_counter[t] += 1
+                                for sk, flag in adj_cls.items():
+                                    if flag:
+                                        drug_pid_stratum[dkey][sk].add(pid)
 
             # REAC
             reac_m = find_zip_member(zf, "REAC")

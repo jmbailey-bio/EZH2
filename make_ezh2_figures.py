@@ -360,11 +360,11 @@ def make_fig3_faers() -> None:
     ]
     strata_a = [
         ("Tazemetostat_Global_PS", "Global (N=1,471)", PAL["slate"], "o", -0.22),
-        ("Tazemetostat_Lymphoma_NHL_PS", "Lymph./NHL (N=736)", PAL["navy"], "s", 0.0),
-        ("Tazemetostat_Sarcoma_Strict_PS", "Sarcoma (N=343)", PAL["crimson"], "^", +0.22),
+        ("Tazemetostat_Lymphoma_NHL_PS", "Lymph./NHL (N=734)", PAL["navy"], "s", 0.0),
+        ("Tazemetostat_Sarcoma_Strict_PS", "Sarcoma (N=341)", PAL["crimson"], "^", +0.22),
     ]
     ax1.axvline(1.0, color="#334155", ls="--", lw=0.9, zorder=1)
-    clamp_floor = 0.012
+    clamp_floor = 0.0055
     for sk, slbl, col, mk, dy in strata_a:
         sub = disp[disp["Stratum_Drug"] == sk].set_index("AE_Cluster")
         first_lbl = True
@@ -379,7 +379,7 @@ def make_fig3_faers() -> None:
             lbl = slbl if first_lbl else None
             first_lbl = False
             if clamped:
-                # Draw truncated left whisker with explicit left-pointing arrow (<) and no fake closed left cap
+                # Draw truncated left whisker with explicit left-pointing arrow (<) cleanly left of true ROR marker
                 ax1.plot([lo_plot, hi], [yi, yi], color=col, lw=0.95, zorder=3)
                 ax1.plot([hi, hi], [yi - 0.10, yi + 0.10], color=col, lw=0.95, zorder=3)
                 ax1.scatter([lo_plot], [yi], color=col, marker="<", s=16, zorder=5)
@@ -388,7 +388,7 @@ def make_fig3_faers() -> None:
                 ax1.errorbar([r_plot], [yi], xerr=[[max(0.0, r_plot - lo_plot)], [max(0.0, hi - r_plot)]], fmt=mk, color=col, ecolor=col, elinewidth=0.95, markersize=3.6, capsize=1.5, label=lbl, zorder=4)
 
     ax1.set_xscale("log")
-    ax1.set_xlim(0.009, 14.0)
+    ax1.set_xlim(0.0045, 14.0)
     # Plain numeric major ticks (zero mathtext superscript shrink; every tick >= 6.1 pt!)
     ax1.xaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1.0, 10.0]))
     ax1.xaxis.set_major_formatter(mticker.FixedFormatter(["0.01", "0.1", "1", "10"]))
@@ -427,7 +427,7 @@ def make_fig3_faers() -> None:
         pv = float(row["Fisher_P"])
         ax2.errorbar(orv, i, xerr=[[max(0.0, orv - lo)], [max(0.0, hi - orv)]], fmt="o", color=col, ecolor=col, elinewidth=0.95, markersize=3.6, capsize=1.6, zorder=4)
         star = "**" if qv < 0.05 else ("*" if pv < 0.05 else " ns")
-        txt_x = hi * 1.12
+        txt_x = max(hi * 1.15, 1.18) if ep == "Outcome_Death" and ck == "statin_negctrl" else hi * 1.12
         ax2.text(
             txt_x, i, f"OR {orv:.2f}{star}", va="center", ha="left", fontsize=6.0,
             fontweight="bold" if pv < 0.05 else "normal", color="#0F172A",
@@ -451,8 +451,8 @@ def make_fig3_faers() -> None:
     temp_ann = temp[temp["Granularity"] == "Annual"].reset_index(drop=True)
     x_idx = np.arange(len(temp_ann))
     ax3.plot(x_idx, temp_ann["Tazemetostat_All_PS"], "-o", color=PAL["navy"], lw=1.7, ms=4.3, label="Tazemetostat All PS (N=1,471)")
-    ax3.plot(x_idx, temp_ann["Tazemetostat_Lymphoma_NHL_PS"], "-s", color=PAL["teal"], lw=1.5, ms=4.0, label="Lymphoma/NHL PS (N=736)")
-    ax3.plot(x_idx, temp_ann["Tazemetostat_Sarcoma_Strict_PS"], "-^", color=PAL["amber"], lw=1.5, ms=4.0, label="Strict Sarcoma PS (N=343)")
+    ax3.plot(x_idx, temp_ann["Tazemetostat_Lymphoma_NHL_PS"], "-s", color=PAL["teal"], lw=1.5, ms=4.0, label="Lymphoma/NHL PS (N=734)")
+    ax3.plot(x_idx, temp_ann["Tazemetostat_Sarcoma_Strict_PS"], "-^", color=PAL["amber"], lw=1.5, ms=4.0, label="Strict Sarcoma PS (N=341)")
 
     ax3_r = ax3.twinx()
     ax3_r.spines["top"].set_visible(False)
@@ -615,11 +615,17 @@ def make_fig4_structure_protac() -> None:
         col = "#DC2626" if basn >= 1 else "#15803D"
         mk = "^" if is_ref else "o"
         sz = 34 if is_ref else 48
-        ax2.scatter(r["TPSA"], r["cLogP"], s=sz, c=col, marker=mk, edgecolor="white", lw=0.6, zorder=5)
+        # Separate near-coincident Tulmimetostat (open crimson triangle) vs GSK126 (filled crimson triangle) visually
+        if r["ID"] == "REF-Tulmimetostat":
+            ax2.scatter(r["TPSA"], r["cLogP"], s=58, facecolors="none", edgecolors="#991B1B", marker="^", lw=1.15, zorder=6)
+        else:
+            ax2.scatter(r["TPSA"], r["cLogP"], s=sz, c=col, marker=mk, edgecolor="white", lw=0.6, zorder=5)
 
     cmap_df = cand.set_index("ID")
     ann_b = {
         "REF-Tazemetostat": ((86.9, 4.73), (62, 5.42), "center", "Taz"),
+        "REF-GSK126": ((float(cmap_df.loc["REF-GSK126", "TPSA"]), float(cmap_df.loc["REF-GSK126", "cLogP"])), (118, 3.82), "center", "GSK126"),
+        "REF-Tulmimetostat": ((float(cmap_df.loc["REF-Tulmimetostat", "TPSA"]), float(cmap_df.loc["REF-Tulmimetostat", "cLogP"])), (114, 5.38), "center", "Tulm. (△)"),
         "REF-Valemetostat": ((83.7, 4.49), (60, 4.30), "center", "Val"),
         "REF-Mevrometostat": ((80.9, 3.53), (62, 3.58), "center", "Mev"),
         "REF-MAK683": ((77.2, 3.18), (62, 2.75), "center", "MAK683"),

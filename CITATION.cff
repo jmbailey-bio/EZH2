@@ -11,6 +11,7 @@ repository-code: "https://github.com/jmbailey-bio/EZH2"
 url: "https://github.com/jmbailey-bio/EZH2"
 license: CC-BY-4.0
 version: "1.0.0"
+doi: "10.5281/zenodo.24943312"
 date-released: "2026-12-07"
 keywords:
   - EZH2
