@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use the datasets, code, or computational blueprints in this repository, please cite this preprint."
+type: software
+title: "PRC2 Genetic Buffering, Multi-Cohort Perturbation Transcriptomics, FDA FAERS Pharmacovigilance, and Structure-Guided EZH2/EED Degrader Design"
+authors:
+  - family-names: Bailey
+    given-names: Jacob M.
+    orcid: "https://orcid.org/0009-0000-6433-5772"
+    affiliation: "Independent Researcher"
+repository-code: "https://github.com/jmbailey-bio/EZH2"
+url: "https://github.com/jmbailey-bio/EZH2"
+license: CC-BY-4.0
+version: "1.0.0"
+date-released: "2026-12-07"
+keywords:
+  - EZH2
+  - EED
+  - PRC2
+  - tazemetostat
+  - valemetostat
+  - MAK683
+  - DepMap
+  - FAERS
+  - PROTAC
+  - RDKit

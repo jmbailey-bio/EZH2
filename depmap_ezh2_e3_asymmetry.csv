@@ -1,0 +1,7 @@
+Stratum,N_Donors,CRBN_Median_GE,CRBN_Essential_N,CRBN_Essential_Pct,VHL_Median_GE,VHL_Essential_N,VHL_Essential_Pct,Paired_Wilcoxon_P,Caveat
+All_EZH2_Essential_Donors,79,0.0484,0,0.0,-0.6649,54,68.35,1.1490557148514068e-14,VHL is a 2D-normoxia HIF1a-stabilization common essential (CRISPRInferredCommonEssentials=True); evaluate both CRBN and VHL scaffolds.
+Lymphoid_EZH2_Essential,26,0.0809,0,0.0,-0.6969,18,69.23,2.9802322387695312e-08,VHL is a 2D-normoxia HIF1a-stabilization common essential (CRISPRInferredCommonEssentials=True); evaluate both CRBN and VHL scaffolds.
+Lymphoid_All_Donors,92,0.072,0,0.0,-0.7212,66,71.74,8.994253145230604e-17,VHL is a 2D-normoxia HIF1a-stabilization common essential (CRISPRInferredCommonEssentials=True); evaluate both CRBN and VHL scaffolds.
+Rhabdoid_ATRT_ES_SMARCB1_Null,11,0.0664,0,0.0,-0.5405,6,54.55,0.0009765625,VHL is a 2D-normoxia HIF1a-stabilization common essential (CRISPRInferredCommonEssentials=True); evaluate both CRBN and VHL scaffolds.
+Prostate_Donors,10,0.0123,1,10.0,-0.5784,7,70.0,0.001953125,VHL is a 2D-normoxia HIF1a-stabilization common essential (CRISPRInferredCommonEssentials=True); evaluate both CRBN and VHL scaffolds.
+PanCancer_All_Donors,1129,0.0762,1,0.09,-0.7487,830,73.52,3.41736286303427e-184,VHL is a 2D-normoxia HIF1a-stabilization common essential (CRISPRInferredCommonEssentials=True); evaluate both CRBN and VHL scaffolds.

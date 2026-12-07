@@ -1,0 +1,17 @@
+Test_ID,Category,Description,Passed,Detail
+T01,Positive_Core,All 16 compounds parse cleanly with 0 unassigned stereocenters,True,unassigned_total=0
+T02,Positive_Core,Zero PAINS structural alerts across all 16 compounds,True,pains_total=0
+T03,Positive_VH032,Reference VH032 CID 77232228 matches exact InChIKey and SMARTS,True,"IK=GFVIEZBZIUKYOG-SVFBPWRDSA-N, Authentic_Unmeth_(S,2S,4R)_VH032"
+T04,Positive_CRBN,All 4 CRBN blueprints verified as authentic C4-(S)-lenalidomide,True,"verified=['EZH2-DEG-1', 'EZH2-DEG-2', 'EZH2-DEG-4', 'EZH2-DEG-6']"
+T05,Positive_VHL,"All VHL degraders verified as unmethylated (S,2S,4R)-VH032",True,"verified=['REF-UNC6852', 'EZH2-DEG-3', 'EZH2-DEG-5']"
+T06,Positive_MedChem,MAK683-based EZH2-DEG-4/5/6 eliminate unsubstituted furan ring present in UNC6852,True,"UNC6852_furan=True, DEG4-6_furan_free=True"
+T07,Positive_hERG,Basic aliphatic amines neutralized (BasN=0) on EZH2-DEG-1..5,True,"BasN=[0, 0, 0, 0, 0]"
+T08,Positive_Uniqueness,All 16 compounds have unique InChIKeys,True,unique=16/16
+T09,Negative_Control,Reject benzylic-methylated Me-VH032 (CID 122422951),True,Missing_Unmethylated_VH032_Core
+T10,Negative_Control,"Reject inactive cis-(S,2S,4S)-VH032 diastereomer",True,"Wrong_VH032_Stereo([('S', 'S', 'S')])"
+T11,Negative_Control,Reject (R)-glutarimide C4-lenalidomide enantiomer,True,Wrong_Glutarimide_Stereo(['R'])
+T12,Negative_Control,Reject C5-substituted lenalidomide regioisomer,True,Missing_C4_Lenalidomide_Core
+T13,Negative_Control,Reject C7-substituted lenalidomide regioisomer,True,Missing_C4_Lenalidomide_Core
+T14,Negative_Control,Detect unassigned racemic glutarimide stereocenter,True,"unassigned=[(12, '?')]"
+T15,Negative_Control,Reject chemically invalid pentavalent carbon SMILES,True,parsed=None
+T16,Positive_Identity,7 clinical/CCD benchmarks match exact PubChem/RCSB InChIKeys,True,mismatches={}
