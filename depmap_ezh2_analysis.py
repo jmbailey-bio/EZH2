@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.stats import fisher_exact, mannwhitneyu, pearsonr, spearmanr, wilcoxon
+from scipy.stats import fisher_exact, mannwhitneyu, pearsonr, spearmanr, t as student_t, wilcoxon
 from statsmodels.stats.multitest import multipletests
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -70,7 +70,7 @@ PANEL_GENES: list[tuple[str, str]] = [
 ]
 
 PRISM_EZH2_COMPOUNDS: list[tuple[str, str]] = [
-    ("TAZEMETOSTAT", "SAM-competitive EZH2i (FDA-approved FL/ES)"),
+    ("TAZEMETOSTAT", "SAM-competitive EZH2i (US NDA 211723 withdrawn Jun 2026)"),
     ("GSK2816126", "SAM-competitive EZH2i (Phase 1 IV)"),
     ("UNC1999", "Dual EZH1/EZH2 SAM-competitive inhibitor"),
     ("EPZ005687", "First-generation SAM-competitive EZH2i"),
@@ -333,7 +333,15 @@ def main() -> None:
     base["Culture_Class"] = np.where(
         base["Is_HCM_3D_Organoid"],
         "3D_HCM_Organoid",
-        base["GrowthPattern"].fillna("Post24Q4_NonHCM_Unknown"),
+        np.where(
+            base["GrowthPattern"] == "Dome",
+            "3D_NonHCM_Dome_Organoid",
+            np.where(
+                base["GrowthPattern"].isin(["Adherent", "Suspension", "Mixed"]),
+                "2D_" + base["GrowthPattern"].fillna(""),
+                "Unknown_or_Post24Q4_NonHCM",
+            ),
+        ),
     )
     # Explicit donor deduplication separating Broad 24Q4 PatientID donors from post-24Q4 ModelID fallbacks
     has_pid = base["PatientID"].notna() & (base["PatientID"].astype(str).str.strip() != "")
@@ -357,11 +365,12 @@ def main() -> None:
         g_ids = set(muts_df[(muts_df["HugoSymbol"] == g) & (muts_df["LikelyLoF"] == True)]["ModelID"])
         base[f"{g}_LoF"] = base["ModelID"].isin(g_ids)
 
-    # Save full merged model table
+    # Save full merged model table (round a display copy only AFTER preserving unrounded base for donor stats!)
     base = base.sort_values(["OT_26_12_GE", "EZH2_24Q4_GE"], ascending=[True, True], na_position="last").reset_index(drop=True)
-    for col in [c for c in base.columns if c.endswith("_GE") or c.endswith("_Expr") or c.endswith("_Log2TPM1")]:
-        base[col] = base[col].map(lambda v: clean_zero(v, 4))
-    base.to_csv(BASE_DIR / "depmap_ezh2_models_summary.csv", index=False)
+    base_out = base.copy()
+    for col in [c for c in base_out.columns if c.endswith("_GE") or c.endswith("_Expr") or c.endswith("_Log2TPM1")]:
+        base_out[col] = base_out[col].map(lambda v: clean_zero(v, 4))
+    base_out.to_csv(BASE_DIR / "depmap_ezh2_models_summary.csv", index=False)
 
     # Report donor cluster audit
     n_ot = int(base["In_OT_26_12"].sum())
@@ -401,6 +410,7 @@ def main() -> None:
     )
 
     strata_defs_24: list[tuple[str, str, pd.Series]] = [
+        ("PanCancer_All_Donors", "DepMap_24Q4_Donor", pd.Series(True, index=donor_24.index)),
         ("EZH2_GoF_Lymphoid", "DepMap_24Q4_Donor", donor_24["EZH2_GoF"] & (donor_24["OncotreeLineage"] == "Lymphoid")),
         ("EZH2_GoF_NonLymphoid", "DepMap_24Q4_Donor", donor_24["EZH2_GoF"] & (donor_24["OncotreeLineage"] != "Lymphoid")),
         ("Lymphoid_EZH2_WT", "DepMap_24Q4_Donor", (~donor_24["EZH2_GoF"]) & (donor_24["OncotreeLineage"] == "Lymphoid")),
@@ -428,6 +438,11 @@ def main() -> None:
         su = sub["SUZ12_24Q4_GE"].dropna().to_numpy()
         ez1 = sub["EZH1_24Q4_GE"].dropna().to_numpy()
         mw_p = float(mannwhitneyu(ez, ez_r, alternative="two-sided").pvalue) if len(ez) >= 2 and len(ez_r) >= 2 else np.nan
+        fish_p = (
+            float(fisher_exact([[int(np.sum(ez < -0.5)), int(np.sum(ez >= -0.5))], [int(np.sum(ez_r < -0.5)), int(np.sum(ez_r >= -0.5))]]).pvalue)
+            if len(ez) >= 2 and len(ez_r) >= 2
+            else np.nan
+        )
         cd = cliffs_delta(ez, ez_r) if len(ez) >= 2 and len(ez_r) >= 2 else np.nan
         w_eed = float(wilcoxon(sub["EZH2_24Q4_GE"], sub["EED_24Q4_GE"]).pvalue) if len(sub) >= 6 else np.nan
         w_suz = float(wilcoxon(sub["EZH2_24Q4_GE"], sub["SUZ12_24Q4_GE"]).pvalue) if len(sub) >= 6 else np.nan
@@ -446,11 +461,38 @@ def main() -> None:
             "EZH1_Median_GE": clean_zero(np.median(ez1), 4) if len(ez1) else np.nan,
             "Cliffs_Delta_vs_Rest": clean_zero(cd, 4),
             "MW_P_vs_Rest": mw_p,
+            "Fisher_P_EssRate_vs_Rest": fish_p,
             "Wilcoxon_P_EZH2_vs_EED": w_eed,
             "Wilcoxon_P_EZH2_vs_SUZ12": w_suz,
         })
 
-    # Add Open Targets 26.12 3D HCM Organoid vs 2D comparisons (explicitly flagged as Post-24Q4 ModelID fallback)
+    # Also record unrounded model-level Pan-Cancer sensitivity row (explicitly labeled DepMap_24Q4_Model)
+    ez_m = d24["EZH2_24Q4_GE"].dropna().to_numpy()
+    ee_m = d24["EED_24Q4_GE"].dropna().to_numpy()
+    su_m = d24["SUZ12_24Q4_GE"].dropna().to_numpy()
+    ez1_m = d24["EZH1_24Q4_GE"].dropna().to_numpy()
+    lin_rows.append({
+        "Stratum": "PanCancer_All_Models_Sensitivity",
+        "Dataset": "DepMap_24Q4_Model",
+        "N_Donors_or_Models": len(d24),
+        "EZH2_Median_GE": clean_zero(np.median(ez_m), 4),
+        "EZH2_IQR_GE": clean_zero(np.percentile(ez_m, 75) - np.percentile(ez_m, 25), 4),
+        "EZH2_Essential_N": int(np.sum(ez_m < -0.5)),
+        "EZH2_Essential_Pct": clean_zero(100.0 * np.mean(ez_m < -0.5), 2),
+        "EED_Median_GE": clean_zero(np.median(ee_m), 4),
+        "EED_Essential_N": int(np.sum(ee_m < -0.5)),
+        "SUZ12_Median_GE": clean_zero(np.median(su_m), 4),
+        "SUZ12_Essential_N": int(np.sum(su_m < -0.5)),
+        "EZH1_Median_GE": clean_zero(np.median(ez1_m), 4),
+        "Cliffs_Delta_vs_Rest": np.nan,
+        "MW_P_vs_Rest": np.nan,
+        "Fisher_P_EssRate_vs_Rest": np.nan,
+        "Wilcoxon_P_EZH2_vs_EED": float(wilcoxon(d24["EZH2_24Q4_GE"], d24["EED_24Q4_GE"]).pvalue),
+        "Wilcoxon_P_EZH2_vs_SUZ12": float(wilcoxon(d24["EZH2_24Q4_GE"], d24["SUZ12_24Q4_GE"]).pvalue),
+    })
+
+    # Add Open Targets 26.12 3D HCM Organoid vs strictly separated 2D culture comparisons
+    # (explicitly excluding documented Dome organoids such as ACH-002839, Mixed, Unknown, and missing GrowthPattern from the 2D comparator!)
     ot_only = base[base["In_OT_26_12"]].copy()
     ot_donor = (
         ot_only.groupby("Donor_Cluster_ID", as_index=False)
@@ -458,18 +500,27 @@ def main() -> None:
             "OT_26_12_GE": "median",
             "Is_HCM_3D_Organoid": "max",
             "Primary_Disease": "first",
+            "GrowthPattern": lambda s: s.mode().iloc[0] if len(s.dropna()) else "Missing",
+            "Culture_Class": lambda s: s.mode().iloc[0] if len(s.dropna()) else "Unknown_or_Post24Q4_NonHCM",
         })
     )
     ot_crc = ot_donor[ot_donor["Primary_Disease"].astype(str).str.contains("Colorectal", case=False, na=False)]
+    ot_2d_all = ot_donor[(~ot_donor["Is_HCM_3D_Organoid"]) & (ot_donor["GrowthPattern"].isin(["Adherent", "Suspension"]))]
+    ot_dome_nonhcm = ot_donor[(~ot_donor["Is_HCM_3D_Organoid"]) & (ot_donor["GrowthPattern"] == "Dome")]
+    ot_crc_2d_adh = ot_crc[(~ot_crc["Is_HCM_3D_Organoid"]) & (ot_crc["GrowthPattern"] == "Adherent")]
     for label, sub_ot, ref_ot in [
-        ("3D_HCM_Organoids_All_OT2612", ot_donor[ot_donor["Is_HCM_3D_Organoid"]], ot_donor[~ot_donor["Is_HCM_3D_Organoid"]]),
-        ("2D_NonHCM_Models_All_OT2612", ot_donor[~ot_donor["Is_HCM_3D_Organoid"]], ot_donor[ot_donor["Is_HCM_3D_Organoid"]]),
-        ("3D_HCM_Colorectal_Organoids_OT2612", ot_crc[ot_crc["Is_HCM_3D_Organoid"]], ot_crc[~ot_crc["Is_HCM_3D_Organoid"]]),
-        ("2D_Colorectal_Lines_OT2612", ot_crc[~ot_crc["Is_HCM_3D_Organoid"]], ot_crc[ot_crc["Is_HCM_3D_Organoid"]]),
+        ("3D_HCM_Organoids_All_OT2612", ot_donor[ot_donor["Is_HCM_3D_Organoid"]], ot_2d_all),
+        ("2D_Known_Adherent_Suspension_All_OT2612", ot_2d_all, ot_donor[ot_donor["Is_HCM_3D_Organoid"]]),
+        ("3D_NonHCM_Dome_Organoids_All_OT2612", ot_dome_nonhcm, ot_2d_all),
+        ("NonHCM_All_Models_Sensitivity_OT2612", ot_donor[~ot_donor["Is_HCM_3D_Organoid"]], ot_donor[ot_donor["Is_HCM_3D_Organoid"]]),
+        ("3D_HCM_Colorectal_Organoids_OT2612", ot_crc[ot_crc["Is_HCM_3D_Organoid"]], ot_crc_2d_adh),
+        ("2D_Adherent_Colorectal_Lines_OT2612", ot_crc_2d_adh, ot_crc[ot_crc["Is_HCM_3D_Organoid"]]),
+        ("NonHCM_Colorectal_All_Sensitivity_OT2612", ot_crc[~ot_crc["Is_HCM_3D_Organoid"]], ot_crc[ot_crc["Is_HCM_3D_Organoid"]]),
     ]:
         ez = sub_ot["OT_26_12_GE"].dropna().to_numpy()
         ez_r = ref_ot["OT_26_12_GE"].dropna().to_numpy()
         mw_p = float(mannwhitneyu(ez, ez_r, alternative="two-sided").pvalue)
+        fish_p = float(fisher_exact([[int(np.sum(ez < -0.5)), int(np.sum(ez >= -0.5))], [int(np.sum(ez_r < -0.5)), int(np.sum(ez_r >= -0.5))]]).pvalue)
         cd = cliffs_delta(ez, ez_r)
         lin_rows.append({
             "Stratum": label,
@@ -486,6 +537,7 @@ def main() -> None:
             "EZH1_Median_GE": np.nan,
             "Cliffs_Delta_vs_Rest": clean_zero(cd, 4),
             "MW_P_vs_Rest": mw_p,
+            "Fisher_P_EssRate_vs_Rest": fish_p,
             "Wilcoxon_P_EZH2_vs_EED": np.nan,
             "Wilcoxon_P_EZH2_vs_SUZ12": np.nan,
         })
@@ -567,7 +619,7 @@ def main() -> None:
     lymph_idx = ge_df.index.intersection(mod_df.loc[mod_df["OncotreeLineage"] == "Lymphoid", "ModelID"])
     ez_lym = ge_df.loc[lymph_idx, ezh2_col].to_numpy(dtype=float)
 
-    # Fast vectorized Pearson across all 17,916 genes pan-cancer
+    # Fast vectorized Pearson & exact genome-wide BH-FDR across ALL complete non-EZH2 genes (zero selection bias!)
     X = ge_df.to_numpy(dtype=float)
     valid_cols = np.all(np.isfinite(X), axis=0)
     X_v = X[:, valid_cols]
@@ -576,7 +628,51 @@ def main() -> None:
     X_c = X_v - X_v.mean(axis=0, keepdims=True)
     denom = np.sqrt(np.sum(ez_c ** 2) * np.sum(X_c ** 2, axis=0))
     r_all = np.where(denom > 0, (ez_c @ X_c) / denom, 0.0)
-    top_idx = np.argsort(-r_all)[:30]
+    n_pan = len(ez_vec)
+    r_clip = np.clip(r_all, -0.999999999999, 0.999999999999)
+    t_all = r_clip * np.sqrt((n_pan - 2.0) / np.maximum(1e-15, 1.0 - r_clip ** 2))
+    p_all_gw = 2.0 * student_t.sf(np.abs(t_all), df=n_pan - 2)
+    is_self = np.array([cn == ezh2_col for cn in col_names])
+    p_all_gw[is_self] = 0.0
+    # Compute genome-wide BH-FDR across all complete non-self genes (N = 17,087)
+    gw_non_self = ~is_self
+    n_gw_tested = int(np.sum(gw_non_self))
+    q_all_gw = np.full(len(col_names), np.nan, dtype=float)
+    q_all_gw[gw_non_self] = multipletests(p_all_gw[gw_non_self], method="fdr_bh")[1]
+    q_all_gw[is_self] = 0.0
+    gw_q_map = {col_names[i].split(" (")[0]: float(q_all_gw[i]) for i in range(len(col_names))}
+    # Genome-wide rank among non-self genes
+    order_all = np.argsort(-r_all)
+    gw_rank_map: dict[str, int] = {}
+    rk = 0
+    for idx_i in order_all:
+        sym_i = col_names[idx_i].split(" (")[0]
+        if sym_i == "EZH2":
+            gw_rank_map[sym_i] = 0
+        else:
+            rk += 1
+            gw_rank_map[sym_i] = rk
+
+    # Same genome-wide BH-FDR inside Lymphoid models
+    X_lym = ge_df.loc[lymph_idx].to_numpy(dtype=float)
+    valid_lym = np.all(np.isfinite(X_lym), axis=0)
+    Xl_v = X_lym[:, valid_lym]
+    col_names_l = np.array(ge_df.columns)[valid_lym]
+    ezl_c = ez_lym - ez_lym.mean()
+    Xl_c = Xl_v - Xl_v.mean(axis=0, keepdims=True)
+    denom_l = np.sqrt(np.sum(ezl_c ** 2) * np.sum(Xl_c ** 2, axis=0))
+    rl_all = np.where(denom_l > 0, (ezl_c @ Xl_c) / denom_l, 0.0)
+    n_lym = len(ez_lym)
+    rl_clip = np.clip(rl_all, -0.999999999999, 0.999999999999)
+    tl_all = rl_clip * np.sqrt((n_lym - 2.0) / np.maximum(1e-15, 1.0 - rl_clip ** 2))
+    pl_all_gw = 2.0 * student_t.sf(np.abs(tl_all), df=n_lym - 2)
+    is_self_l = np.array([cn == ezh2_col for cn in col_names_l])
+    ql_all_gw = np.full(len(col_names_l), np.nan, dtype=float)
+    ql_all_gw[~is_self_l] = multipletests(pl_all_gw[~is_self_l], method="fdr_bh")[1]
+    ql_all_gw[is_self_l] = 0.0
+    gw_ql_map = {col_names_l[i].split(" (")[0]: float(ql_all_gw[i]) for i in range(len(col_names_l))}
+
+    top_idx = order_all[:30]
     selected_syms = [col_names[i].split(" (")[0] for i in top_idx]
     for g, _ in PANEL_GENES:
         if g not in selected_syms:
@@ -599,22 +695,24 @@ def main() -> None:
         sr_lym, sp_lym = spearmanr(ez_lym[mask_l], v_lym[mask_l])
         codep_rows.append({
             "Gene": sym,
+            "PanCancer_GenomeWide_Rank": gw_rank_map.get(sym, np.nan),
             "Category": role_map.get(sym, "Genome_Wide_Top30_CoDep"),
             "Is_Common_Essential": sym in common_essentials,
+            "GenomeWide_Genes_Tested": n_gw_tested,
             "PanCancer_N": int(mask.sum()),
             "PanCancer_Pearson_r": clean_zero(pr_pan, 4),
             "PanCancer_Pearson_p": pp_pan,
+            "PanCancer_BH_FDR_q": gw_q_map.get(sym, np.nan),
             "PanCancer_Spearman_rho": clean_zero(sr_pan, 4),
             "Lymphoid_N": int(mask_l.sum()),
             "Lymphoid_Pearson_r": clean_zero(pr_lym, 4),
             "Lymphoid_Pearson_p": pp_lym,
+            "Lymphoid_BH_FDR_q": gw_ql_map.get(sym, np.nan),
             "Lymphoid_Spearman_rho": clean_zero(sr_lym, 4),
             "PanCancer_Median_GE": clean_zero(np.median(v_pan[mask]), 4),
             "PanCancer_Essential_N": int(np.sum(v_pan[mask] < -0.5)),
         })
     codep_df = pd.DataFrame(codep_rows)
-    codep_df["PanCancer_BH_FDR_q"] = multipletests(codep_df["PanCancer_Pearson_p"], method="fdr_bh")[1]
-    codep_df["Lymphoid_BH_FDR_q"] = multipletests(codep_df["Lymphoid_Pearson_p"], method="fdr_bh")[1]
     codep_df = codep_df.sort_values("PanCancer_Pearson_r", ascending=False).reset_index(drop=True)
     codep_df.to_csv(BASE_DIR / "depmap_ezh2_codependencies.csv", index=False)
 

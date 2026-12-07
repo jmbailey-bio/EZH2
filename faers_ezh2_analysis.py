@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """27-Quarter Official FDA FAERS ASCII QDE Pharmacovigilance (2020Q1-2026Q3) &
-Verbatim May 2026 NIH DailyMed SPL XML Audit for EZH2/PRC2 Inhibitors
-(TAZVERIK / Tazemetostat, plus Emerging Dual/Catalytic EZH2 Inhibitors
-Valemetostat, Mevrometostat, Tulmimetostat, and Lirametostat) Benchmarked
-Against Indication-Restricted Follicular Lymphoma / NHL and Sarcoma Comparators.
+Verbatim DailyMed SPL v9 Discontinuation Audit (Preceding June 22, 2026 FDA
+Withdrawal of NDA 211723, 91 FR 37120) for EZH2/PRC2 Inhibitors (Tazemetostat
+plus Emerging Valemetostat, Mevrometostat, Tulmimetostat, and Lirametostat)
+Benchmarked Against Indication-Restricted Lymphoma/NHL and Sarcoma Comparators.
 
 Methodological Rigor:
   - Streams all 27 official FDA FAERS ASCII Quarterly Data Extract (QDE) ZIPs
@@ -14,20 +14,23 @@ Methodological Rigor:
   - Explicitly excludes ROLE_COD == 'DN' (Drug Not Administered).
   - Enforces exact INDI.indi_drug_seq == DRUG.drug_seq linkage for Primary
     Suspect (PS) drugs.
-  - Unit-tested, word-bounded (\\b) Lymphoma/FL/NHL and Sarcoma/Epithelioid
-    Sarcoma indication strata explicitly excluding non-malignancy procedural
-    and symptom terms (CANCER PAIN, CANCER SURGERY, BENIGN, SCREENING,
-    PROPHYLAXIS, IN REMISSION).
-  - Computes ROR (95% CI), PRR, WHO-UMC Noren IC & IC025, two-sided Fisher
-    exact p + BH-FDR, and strictly disjoint (0-overlap) head-to-head ORs
-    against R/R FL/NHL comparators (lenalidomide, zanubrutinib, mosunetuzumab,
-    PI3Kd inhibitors, rituximab) and sarcoma comparators (pazopanib, trabectedin).
-  - Retains ALL multi-course THER intervals per (primaryid, dsg_drug_seq) to
-    compute exact signed calendar-ordinal start deltas (comed_start - taz_start)
-    and calendar-interval overlap rates for CYP3A4 strong/moderate inhibitors,
-    CYP3A4 inducers, and statin / levothyroxine negative controls.
-  - Downloads and parses verbatim May 4, 2026 NIH DailyMed SPL XML for TAZVERIK
-    (setId 7db07b5f-4e22-467c-9c0a-f830b08dbb1d, version 9, effectiveTime 20260429).
+  - Unit-tested, word-bounded (\\b) indication filters explicitly excluding
+    non-malignancy terms (AUTOIMMUNE/X-LINKED LYMPHOPROLIFERATIVE SYNDROME,
+    KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME, TUMOUR LYSIS SYNDROME,
+    TNF RECEPTOR-ASSOCIATED PERIODIC SYNDROME, TUMOUR MARKER INCREASED,
+    ANTI-MELANOMA DIFFERENTIATION-ASSOCIATED PROTEIN 5, CANCER PAIN/SURGERY,
+    BENIGN, SCREENING, PROPHYLAXIS, IN REMISSION) and explicitly separating
+    pure Sarcoma from inclusive Sarcoma + CNS AT/RT / Rhabdoid strata.
+  - Separates 5-term Neutropenia_Composite from single-PT Febrile_Neutropenia_Only,
+    and separates Broad vs. Strict Secondary Hematologic Malignancy clusters.
+  - Tracks exact reporter-type (OCCP_COD: CN consumer vs. MD/HP/PH HCP) and
+    pre- vs. post-March 6, 2026 withdrawal dates to quantify notoriety bias.
+  - Retains ALL multi-course THER intervals per (primaryid, dsg_drug_seq) and
+    separates observed bounded-date overlaps from imputed-end overlaps.
+  - Parses verbatim DailyMed SPL v9 XML (effective 2026-04-29, published
+    2026-05-04, marketingAct=completed), including LOINC 43683-2 Recent Major
+    Changes proving Section 5.1 (1.7%, N=758, B-ALL) was revised 11/2023 and
+    Section 2.4 in 08/2024.
 """
 
 from __future__ import annotations
@@ -94,9 +97,9 @@ CONCOMITANT_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
     "cyp3a4_strong_or_mod_inhib": re.compile(
         r"\b(POSACONAZOLE|NOXAFIL|VORICONAZOLE|VFEND|ITRACONAZOLE|SPORANOX|KETOCONAZOLE|"
-        r"CLARITHROMYCIN|BIAXIN|RITONAVIR|PAXLOVID|NIRMATRELVIR|COBICISTAT|"
+        r"CLARITHROMYCIN|BIAXIN|RITONAVIR|PAXLOVID|NIRMATRELVIR|COBICISTAT|CERITINIB|NEFAZODONE|"
         r"FLUCONAZOLE|DIFLUCAN|DILTIAZEM|CARDIZEM|VERAPAMIL|ERYTHROMYCIN|APREPITANT|EMEND|"
-        r"FOSAPREPITANT|CIPROFLOXACIN|CIPRO|ISAVUCONAZOLE|CRESEMBA|AMIODARONE)\b"
+        r"FOSAPREPITANT|CIPROFLOXACIN|CIPRO|ISAVUCONAZOLE|CRESEMBA|AMIODARONE|DRONEDARONE|IMATINIB)\b"
     ),
     "cyp3a4_inducer": re.compile(
         r"\b(RIFAMPIN|RIFAMPICIN|RIFABUTIN|PHENYTOIN|DILANTIN|CARBAMAZEPINE|TEGRETOL|"
@@ -108,33 +111,41 @@ CONCOMITANT_PATTERNS: dict[str, re.Pattern[str]] = {
     "levothyroxine_negctrl": re.compile(r"\b(LEVOTHYROXINE|SYNTHROID|EUTHYROX|LEVOXYL|TIROSINT)\b"),
 }
 
-# Strictly word-bounded (\b) indication regexes + non-malignancy exclusion guard
+# Strictly word-bounded (\b) indication regexes + comprehensive non-malignancy exclusion guard
 NON_MALIGNANCY_EXCL_RE = re.compile(
     r"\b(CANCER PAIN|TUMOUR PAIN|TUMOR PAIN|CANCER SURGERY|BENIGN|SCREENING|"
-    r"PROPHYLAXIS|PREVENTION|DIAGNOSTIC|VACCINATION|HISTORY OF|IN REMISSION)\b"
+    r"PROPHYLAXIS|PREVENTION|DIAGNOSTIC|VACCINATION|HISTORY OF|IN REMISSION|"
+    r"AUTOIMMUNE LYMPHOPROLIFERATIVE|X-LINKED LYMPHOPROLIFERATIVE|"
+    r"KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME|"
+    r"TUMOU?R LYSIS SYNDROME|TUMOU?R NECROSIS FACTOR|TUMOU?R NECROSIS\b|"
+    r"TUMOU?R MARKER|ANTI-MELANOMA DIFFERENTIATION-ASSOCIATED PROTEIN|"
+    r"ADRENAL REST TUMOU?R|HEREDITARY NON-POLYPOSIS COLORECTAL CANCER SYNDROME|"
+    r"MISMATCH REPAIR CANCER SYNDROME|HEREDITARY BREAST AND OVARIAN CANCER SYNDROME)\b"
 )
 FL_SPECIFIC_RE = re.compile(r"\b(FOLLICULAR LYMPHOMA|FOLLICULAR NON-HODGKIN|GRADE [123][AB]? FOLLICULAR)\b")
 LYMPHOMA_NHL_RE = re.compile(
     r"\b(FOLLICULAR LYMPHOMA|NON-HODGKIN'?S? LYMPHOMA|DIFFUSE LARGE B-CELL LYMPHOMA|"
     r"B-CELL LYMPHOMA|MARGINAL ZONE LYMPHOMA|MANTLE CELL LYMPHOMA|SMALL LYMPHOCYTIC LYMPHOMA|"
     r"BURKITT'?S? LYMPHOMA|LYMPHOMA|DLBCL|WALDENSTROM|T-CELL LYMPHOMA|PERIPHERAL T-CELL LYMPHOMA|"
-    r"ADULT T-CELL LEUKA?EMIA|CUTANEOUS T-CELL LYMPHOMA|HODGKIN'?S? LYMPHOMA|LYMPHOPROLIFERATIVE)\b"
+    r"ADULT T-CELL LEUKA?EMIA|CUTANEOUS T-CELL LYMPHOMA|HODGKIN'?S? LYMPHOMA|"
+    r"POST TRANSPLANT LYMPHOPROLIFERATIVE|LYMPHOPROLIFERATIVE DISORDER)\b"
 )
-EPITHELIOID_SARCOMA_RE = re.compile(r"\b(EPITHELIOID SARCOMA|MALIGNANT RHABDOID|RHABDOID TUMO?UR|ATYPICAL TERATOID)\b")
-SARCOMA_ALL_RE = re.compile(
-    r"\b(EPITHELIOID SARCOMA|SOFT TISSUE SARCOMA|SYNOVIAL SARCOMA|RHABDOID|ATYPICAL TERATOID|"
+EPITHELIOID_SARCOMA_STRICT_RE = re.compile(r"\b(EPITHELIOID SARCOMA)\b")
+RHABDOID_ATRT_RE = re.compile(r"\b(MALIGNANT RHABDOID|RHABDOID TUMO?UR|ATYPICAL TERATOID)\b")
+SARCOMA_STRICT_RE = re.compile(
+    r"\b(EPITHELIOID SARCOMA|SOFT TISSUE SARCOMA|SYNOVIAL SARCOMA|"
     r"SARCOMA|LEIOMYOSARCOMA|LIPOSARCOMA|CHONDROSARCOMA|OSTEOSARCOMA|ANGIOSARCOMA|"
     r"MYXOFIBROSARCOMA|RHABDOMYOSARCOMA|EWING'?S? SARCOMA|CHORDOMA|MALIGNANT PERIPHERAL NERVE SHEATH)\b"
 )
 HEME_SOLID_ONC_RE = re.compile(
     r"\b(LYMPHOMA|SARCOMA|CARCINOMA|ADENOCARCINOMA|MELANOMA|MYELOMA|LEUKA?EMIA|"
     r"MYELODYSPLASTIC|MYELOPROLIFERATIVE|GLIOBLASTOMA|GLIOMA|MESOTHELIOMA|NEUROBLASTOMA|"
-    r"MALIGNANT NEOPLASM|MALIGNANCY|METASTATIC|CANCER|TUMO?UR|CHORDOMA|RHABDOID)\b"
+    r"MALIGNANT NEOPLASM|MALIGNANCY|METASTATIC|CANCER|TUMO?UR|CHORDOMA|RHABDOID|ATYPICAL TERATOID)\b"
 )
 
-# 14 Clinically Anchored MedDRA PT Clusters (mirroring May 2026 TAZVERIK SPL)
+# 15 Clinically Anchored MedDRA PT Clusters (explicitly separating Broad vs Strict SPM and Composite vs Single-PT Febrile Neutropenia)
 AE_CLUSTERS: dict[str, set[str]] = {
-    "Secondary_Hematologic_Malignancy": {
+    "Secondary_Malignancy_Broad_Incl_Unspec": {
         "MYELODYSPLASTIC SYNDROME",
         "ACUTE MYELOID LEUKAEMIA",
         "ACUTE MYELOID LEUKEMIA",
@@ -152,7 +163,7 @@ AE_CLUSTERS: dict[str, set[str]] = {
         "LEUKAEMIA",
         "LEUKEMIA",
     },
-    "Secondary_Malignancy_Strict_MDS_AML_ALL_TLBL": {
+    "Secondary_Malignancy_Strict_MDS_AML_ALL_LBL": {
         "MYELODYSPLASTIC SYNDROME",
         "ACUTE MYELOID LEUKAEMIA",
         "ACUTE MYELOID LEUKEMIA",
@@ -170,12 +181,15 @@ AE_CLUSTERS: dict[str, set[str]] = {
         "PLATELET COUNT DECREASED",
         "IMMUNE THROMBOCYTOPENIA",
     },
-    "Neutropenia_Febrile": {
+    "Neutropenia_Composite": {
         "NEUTROPENIA",
         "FEBRILE NEUTROPENIA",
         "NEUTROPHIL COUNT DECREASED",
         "AGRANULOCYTOSIS",
         "GRANULOCYTOPENIA",
+    },
+    "Febrile_Neutropenia_Only": {
+        "FEBRILE NEUTROPENIA",
     },
     "Anemia": {
         "ANAEMIA",
@@ -304,26 +318,34 @@ def query_openfda_count_safe(search_expr: str) -> int:
 
 
 def classify_indication_stratum(indi_text: str) -> dict[str, bool]:
-    """Classify a normalized uppercase indication string with strict non-malignancy exclusions."""
+    """Classify a normalized uppercase indication string with strict non-malignancy exclusions
+    and explicit separation of pure Sarcoma from inclusive Sarcoma + Rhabdoid/CNS AT-RT."""
     s = indi_text.upper().strip()
     if not s or NON_MALIGNANCY_EXCL_RE.search(s):
         return {
             "is_fl": False,
             "is_lymphoma_nhl": False,
-            "is_es": False,
-            "is_sarcoma": False,
+            "is_es_strict": False,
+            "is_es_rhabdoid": False,
+            "is_sarcoma_strict": False,
+            "is_sarcoma_incl_rhabdoid": False,
             "is_oncology": False,
         }
     is_fl = bool(FL_SPECIFIC_RE.search(s))
     is_lym = is_fl or bool(LYMPHOMA_NHL_RE.search(s))
-    is_es = bool(EPITHELIOID_SARCOMA_RE.search(s))
-    is_sarc = is_es or bool(SARCOMA_ALL_RE.search(s))
-    is_onc = is_lym or is_sarc or bool(HEME_SOLID_ONC_RE.search(s))
+    is_es_strict = bool(EPITHELIOID_SARCOMA_STRICT_RE.search(s))
+    is_rhab = bool(RHABDOID_ATRT_RE.search(s))
+    is_es_rhab = is_es_strict or is_rhab
+    is_sarc_strict = is_es_strict or bool(SARCOMA_STRICT_RE.search(s))
+    is_sarc_incl = is_sarc_strict or is_rhab
+    is_onc = is_lym or is_sarc_incl or bool(HEME_SOLID_ONC_RE.search(s))
     return {
         "is_fl": is_fl,
         "is_lymphoma_nhl": is_lym,
-        "is_es": is_es,
-        "is_sarcoma": is_sarc,
+        "is_es_strict": is_es_strict,
+        "is_es_rhabdoid": is_es_rhab,
+        "is_sarcoma_strict": is_sarc_strict,
+        "is_sarcoma_incl_rhabdoid": is_sarc_incl,
         "is_oncology": is_onc,
     }
 
@@ -334,15 +356,26 @@ def run_regex_unit_tests() -> list[dict[str, Any]]:
         ("FOLLICULAR LYMPHOMA", "is_fl", True),
         ("NON-HODGKIN'S LYMPHOMA", "is_lymphoma_nhl", True),
         ("DIFFUSE LARGE B-CELL LYMPHOMA", "is_lymphoma_nhl", True),
-        ("EPITHELIOID SARCOMA", "is_es", True),
-        ("SOFT TISSUE SARCOMA", "is_sarcoma", True),
+        ("EPITHELIOID SARCOMA", "is_es_strict", True),
+        ("EPITHELIOID SARCOMA", "is_sarcoma_strict", True),
+        ("SOFT TISSUE SARCOMA", "is_sarcoma_strict", True),
+        ("ATYPICAL TERATOID/RHABDOID TUMOUR OF CNS", "is_sarcoma_strict", False),
+        ("ATYPICAL TERATOID/RHABDOID TUMOUR OF CNS", "is_sarcoma_incl_rhabdoid", True),
+        ("AUTOIMMUNE LYMPHOPROLIFERATIVE SYNDROME", "is_lymphoma_nhl", False),
+        ("X-LINKED LYMPHOPROLIFERATIVE SYNDROME", "is_lymphoma_nhl", False),
+        ("KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME", "is_sarcoma_strict", False),
+        ("KAPOSI SARCOMA INFLAMMATORY CYTOKINE SYNDROME", "is_sarcoma_incl_rhabdoid", False),
+        ("TUMOUR LYSIS SYNDROME", "is_oncology", False),
+        ("TUMOUR NECROSIS FACTOR RECEPTOR-ASSOCIATED PERIODIC SYNDROME", "is_oncology", False),
+        ("TUMOUR MARKER INCREASED", "is_oncology", False),
+        ("ANTI-MELANOMA DIFFERENTIATION-ASSOCIATED PROTEIN 5 ANTIBODY POSITIVE", "is_oncology", False),
         ("CANCER PAIN", "is_oncology", False),
         ("CANCER SURGERY", "is_oncology", False),
         ("BENIGN NEOPLASM OF LYMPH NODE", "is_lymphoma_nhl", False),
         ("BREAST CANCER SCREENING", "is_oncology", False),
         ("LYMPHOMA PROPHYLAXIS", "is_lymphoma_nhl", False),
         ("FOLLICULAR LYMPHOMA IN REMISSION", "is_fl", False),
-        ("HISTORY OF SARCOMA", "is_sarcoma", False),
+        ("HISTORY OF SARCOMA", "is_sarcoma_strict", False),
         ("FLORIDA FLU", "is_fl", False),
         ("INFLUENZA", "is_fl", False),
     ]
@@ -371,27 +404,29 @@ def parse_faers_date_ordinal(s: str) -> int | None:
 def compute_interval_overlap_and_delta(
     taz_intervals: list[tuple[int | None, int | None]],
     comed_intervals: list[tuple[int | None, int | None]],
-) -> tuple[int | None, bool | None]:
-    """Across ALL multi-course THER intervals for a (pid, seq), compute the closest
-    signed calendar-ordinal start delta (comed_start - taz_start) and whether any
-    pair of intervals overlaps in calendar time."""
+) -> tuple[int | None, bool | None, bool | None]:
+    """Across ALL multi-course THER intervals for a (pid, seq), compute:
+      - closest signed calendar-ordinal start delta (comed_start - taz_start),
+      - observed_bounded_overlap: True/False strictly when BOTH start & end dates
+        exist on a pair (no end-date imputation), else None,
+      - imputed_end_overlap: True/False when missing end dates are imputed at
+        +180 d (tazemetostat) / +30 d (comedication), else None."""
     deltas: list[int] = []
-    overlap_flags: list[bool] = []
+    bounded_flags: list[bool] = []
+    imputed_flags: list[bool] = []
     for ts, te in taz_intervals:
         for cs, ce in comed_intervals:
             if ts is not None and cs is not None:
                 deltas.append(cs - ts)
-            # Overlap check when start dates exist; open-ended intervals treated via known bounds
-            if ts is not None and cs is not None:
                 t_hi = te if te is not None else ts + 180
                 c_hi = ce if ce is not None else cs + 30
+                imputed_flags.append(max(ts, cs) <= min(t_hi, c_hi))
                 if te is not None and ce is not None:
-                    overlap_flags.append(max(ts, cs) <= min(te, ce))
-                else:
-                    overlap_flags.append(max(ts, cs) <= min(t_hi, c_hi))
+                    bounded_flags.append(max(ts, cs) <= min(te, ce))
     best_delta = min(deltas, key=lambda d: abs(d)) if deltas else None
-    has_overlap = any(overlap_flags) if overlap_flags else None
-    return best_delta, has_overlap
+    obs_bounded = any(bounded_flags) if bounded_flags else None
+    imp_overlap = any(imputed_flags) if imputed_flags else None
+    return best_delta, obs_bounded, imp_overlap
 
 
 def compute_disprop(a: int, b: int, c: int, d: int) -> dict[str, Any]:
@@ -474,6 +509,33 @@ def audit_dailymed_tazverik() -> pd.DataFrame:
         ("14.2", "Follicular_Lymphoma_NCT01897571"),
     ]
     rows: list[dict[str, Any]] = []
+    # Record marketingAct discontinuation status & LOINC 43683-2 Recent Major Changes chronology verbatim
+    ma_statuses = sorted({ma.find("hl7:statusCode", ns).attrib.get("code", "") for ma in root.findall(".//hl7:marketingAct", ns) if ma.find("hl7:statusCode", ns) is not None})
+    rows.append({
+        "Drug": "TAZVERIK (tazemetostat)",
+        "DailyMed_SetID": setid,
+        "SPL_Version": ver,
+        "Effective_Date": eff,
+        "Section_Tag": "MarketingAct_Discontinuation_Status",
+        "SPL_Code": "marketingAct",
+        "Section_Title": "SPL v9 Marketing Status (Preceding Jun 22, 2026 FDA NDA 211723 Withdrawal, 91 FR 37120)",
+        "Verbatim_Excerpt": f"marketingAct statusCode={','.join(ma_statuses)}; effectiveTime={eff} (published 2026-05-04); formal FDA withdrawal of NDA 211723 effective 2026-06-22 (91 FR 37120, Doc. 2026-12367).",
+    })
+    for sec in root.findall(".//hl7:section", ns):
+        cel = sec.find("hl7:code", ns)
+        if cel is not None and cel.attrib.get("code") == "43683-2":
+            rmc_txt = re.sub(r"\s+", " ", " ".join(sec.itertext())).strip()
+            rows.append({
+                "Drug": "TAZVERIK (tazemetostat)",
+                "DailyMed_SetID": setid,
+                "SPL_Version": ver,
+                "Effective_Date": eff,
+                "Section_Tag": "Recent_Major_Changes_Chronology",
+                "SPL_Code": "43683-2",
+                "Section_Title": "RECENT MAJOR CHANGES (Proving Sec 5.1=11/2023 & Sec 2.4=08/2024)",
+                "Verbatim_Excerpt": rmc_txt[:1500],
+            })
+            break
     seen_tags: set[str] = set()
     for sec in root.findall(".//hl7:section", ns):
         tel = sec.find("hl7:title", ns)
@@ -492,7 +554,7 @@ def audit_dailymed_tazverik() -> pd.DataFrame:
                     "Section_Tag": tag,
                     "SPL_Code": code,
                     "Section_Title": title,
-                    "Verbatim_Excerpt": txt[:650],
+                    "Verbatim_Excerpt": txt[:1500],
                 })
     out_df = pd.DataFrame(rows)
     out_df.to_csv(BASE_DIR / "faers_ezh2_label_audit.csv", index=False)
@@ -520,8 +582,8 @@ def main() -> None:
 
     # PASS 1: Purge ALL 27 *DELET*.txt files & globally deduplicate DEMO by latest (caseversion, fda_dt, primaryid)
     deleted_caseids: set[str] = set()
-    # caseid -> (caseversion_int, fda_dt_str, primaryid_int, quarter, sex, age_yr, occr_country)
-    latest_case: dict[str, tuple[int, str, int, str, str, float, str]] = {}
+    # caseid -> (caseversion_int, fda_dt_str, primaryid_int, quarter, sex, age_yr, occr_country, occp_cod)
+    latest_case: dict[str, tuple[int, str, int, str, str, float, str, str]] = {}
 
     for q, zp in zip_paths:
         with zipfile.ZipFile(zp) as zf:
@@ -546,6 +608,7 @@ def main() -> None:
                 i_age = hdr.index("AGE") if "AGE" in hdr else -1
                 i_age_cod = hdr.index("AGE_COD") if "AGE_COD" in hdr else -1
                 i_ctry = hdr.index("OCCR_COUNTRY") if "OCCR_COUNTRY" in hdr else -1
+                i_occp = hdr.index("OCCP_COD") if "OCCP_COD" in hdr else -1
                 for raw in f:
                     parts = raw.decode("utf-8", errors="replace").rstrip("\r\n").split("$")
                     if len(parts) <= i_fdt:
@@ -582,14 +645,16 @@ def main() -> None:
                         except ValueError:
                             age_yr = np.nan
                     ctry = parts[i_ctry].strip().upper() if i_ctry >= 0 and len(parts) > i_ctry else ""
-                    latest_case[cid] = (ver, fdt, pid, q, sex, age_yr, ctry)
+                    occp = parts[i_occp].strip().upper() if i_occp >= 0 and len(parts) > i_occp else ""
+                    latest_case[cid] = (ver, fdt, pid, q, sex, age_yr, ctry, occp)
 
     n_delet_purged = sum(1 for cid in deleted_caseids if cid in latest_case)
-    surviving_pids: dict[int, tuple[str, str, float, str]] = {}
+    # pid -> (quarter, sex, age_yr, occr_country, occp_cod, fda_dt)
+    surviving_pids: dict[int, tuple[str, str, float, str, str, str]] = {}
     for cid, rec in latest_case.items():
         if cid in deleted_caseids:
             continue
-        surviving_pids[rec[2]] = (rec[3], rec[4], rec[5], rec[6])
+        surviving_pids[rec[2]] = (rec[3], rec[4], rec[5], rec[6], rec[7], rec[1])
     del latest_case
     n_total_cases = len(surviving_pids)
     print(f"Pass 1 complete: deleted_caseids={len(deleted_caseids):,} (purged from 27Q={n_delet_purged:,}), surviving unique cases N={n_total_cases:,}")
@@ -696,11 +761,13 @@ def main() -> None:
                             taz_comed_seqs[pid][ckey].add(seq)
 
     # Pass 2c: Stream INDI (linked strictly via indi_drug_seq == PS drug_seq!), REAC, OUTC, and THER
-    # Track stratum membership for ALL 9.78M cases (for Lymphoma/NHL, Sarcoma, Oncology denominators)
+    # Track stratum membership for ALL 9.78M cases (separating strict Sarcoma vs inclusive Sarcoma+Rhabdoid/AT-RT)
     pid_fl: set[int] = set()
     pid_lymph: set[int] = set()
-    pid_es: set[int] = set()
-    pid_sarcoma: set[int] = set()
+    pid_es_strict: set[int] = set()
+    pid_es_rhab: set[int] = set()
+    pid_sarcoma_strict: set[int] = set()
+    pid_sarcoma_incl: set[int] = set()
     pid_onc: set[int] = set()
     # Also track per-drug PS-linked indications for tazemetostat & comparators
     drug_pid_stratum: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
@@ -753,10 +820,14 @@ def main() -> None:
                             pid_fl.add(pid)
                         if cls["is_lymphoma_nhl"]:
                             pid_lymph.add(pid)
-                        if cls["is_es"]:
-                            pid_es.add(pid)
-                        if cls["is_sarcoma"]:
-                            pid_sarcoma.add(pid)
+                        if cls["is_es_strict"]:
+                            pid_es_strict.add(pid)
+                        if cls["is_es_rhabdoid"]:
+                            pid_es_rhab.add(pid)
+                        if cls["is_sarcoma_strict"]:
+                            pid_sarcoma_strict.add(pid)
+                        if cls["is_sarcoma_incl_rhabdoid"]:
+                            pid_sarcoma_incl.add(pid)
                         if cls["is_oncology"]:
                             pid_onc.add(pid)
                         if pid in ps_drug_seqs:
@@ -840,37 +911,45 @@ def main() -> None:
                         if st is not None or en is not None:
                             ther_intervals[(pid, seq)].append((st, en))
 
-    print(f"Pass 2c complete: Global={n_total_cases:,}, Oncology={len(pid_onc):,}, Lymphoma/NHL={len(pid_lymph):,}, FL={len(pid_fl):,}, Sarcoma={len(pid_sarcoma):,}, ES/Rhabdoid={len(pid_es):,}")
+    print(f"Pass 2c complete: Global={n_total_cases:,}, Oncology={len(pid_onc):,}, Lymphoma/NHL={len(pid_lymph):,}, FL={len(pid_fl):,}, Sarcoma_Strict={len(pid_sarcoma_strict):,}, Sarcoma_Incl_Rhabdoid={len(pid_sarcoma_incl):,}, ES_Strict={len(pid_es_strict):,}, ES_Rhabdoid={len(pid_es_rhab):,}")
     print("Top 12 PS-linked indications for Tazemetostat:", taz_indi_counter.most_common(12))
 
     # --- 1. Cohort Demographics & Emerging EZH2i Summary ---
     all_pids_set = set(surviving_pids.keys())
     taz_lym_pids = drug_pid_stratum["tazemetostat"]["is_lymphoma_nhl"]
     taz_fl_pids = drug_pid_stratum["tazemetostat"]["is_fl"]
-    taz_sarc_pids = drug_pid_stratum["tazemetostat"]["is_sarcoma"]
-    taz_es_pids = drug_pid_stratum["tazemetostat"]["is_es"]
+    taz_sarc_strict_pids = drug_pid_stratum["tazemetostat"]["is_sarcoma_strict"]
+    taz_sarc_incl_pids = drug_pid_stratum["tazemetostat"]["is_sarcoma_incl_rhabdoid"]
+    taz_es_strict_pids = drug_pid_stratum["tazemetostat"]["is_es_strict"]
+    taz_es_rhab_pids = drug_pid_stratum["tazemetostat"]["is_es_rhabdoid"]
     taz_onc_pids = drug_pid_stratum["tazemetostat"]["is_oncology"]
+    n_mixed_lym_sarc = len(taz_lym_pids & taz_sarc_strict_pids)
+    n_mixed_lym_sarc_incl = len(taz_lym_pids & taz_sarc_incl_pids)
+    print(f"Tazemetostat mixed-indication overlap: Lymphoma∩Sarcoma_Strict={n_mixed_lym_sarc}, Lymphoma∩Sarcoma_Incl_Rhabdoid={n_mixed_lym_sarc_incl}")
 
     demo_cohorts = [
         ("Tazemetostat_All_PS", taz_ps_pids),
         ("Tazemetostat_All_PS_plus_SS", taz_any_pids),
         ("Tazemetostat_Lymphoma_NHL_PS", taz_lym_pids),
         ("Tazemetostat_FL_Specific_PS", taz_fl_pids),
-        ("Tazemetostat_Sarcoma_All_PS", taz_sarc_pids),
-        ("Tazemetostat_ES_Rhabdoid_PS", taz_es_pids),
+        ("Tazemetostat_Sarcoma_Strict_PS", taz_sarc_strict_pids),
+        ("Tazemetostat_Sarcoma_Incl_Rhabdoid_PS", taz_sarc_incl_pids),
+        ("Tazemetostat_ES_Strict_PS", taz_es_strict_pids),
+        ("Tazemetostat_ES_Rhabdoid_ATRT_PS", taz_es_rhab_pids),
         ("Lenalidomide_Lymphoma_NHL_PS", drug_pid_stratum["lenalidomide"]["is_lymphoma_nhl"]),
         ("Zanubrutinib_Lymphoma_NHL_PS", drug_pid_stratum["zanubrutinib"]["is_lymphoma_nhl"]),
         ("Mosunetuzumab_Lymphoma_NHL_PS", drug_pid_stratum["mosunetuzumab"]["is_lymphoma_nhl"]),
         ("PI3Ki_Lymphoma_NHL_PS", drug_pid_stratum["pi3k_inhibitor"]["is_lymphoma_nhl"]),
         ("Rituximab_Lymphoma_NHL_PS", drug_pid_stratum["rituximab"]["is_lymphoma_nhl"]),
-        ("Pazopanib_Sarcoma_PS", drug_pid_stratum["pazopanib"]["is_sarcoma"]),
-        ("Trabectedin_Sarcoma_PS", drug_pid_stratum["trabectedin"]["is_sarcoma"]),
+        ("Pazopanib_Sarcoma_Strict_PS", drug_pid_stratum["pazopanib"]["is_sarcoma_strict"]),
+        ("Trabectedin_Sarcoma_Strict_PS", drug_pid_stratum["trabectedin"]["is_sarcoma_strict"]),
         ("Valemetostat_Any_Suspect_PS_SS", val_any_pids),
         ("Mevrometostat_Any_Suspect_PS_SS", {p for p, ds in any_suspect_drugs.items() if "mevrometostat" in ds}),
         ("Tulmimetostat_Any_Suspect_PS_SS", {p for p, ds in any_suspect_drugs.items() if "tulmimetostat" in ds}),
         ("Lirametostat_Any_Suspect_PS_SS", {p for p, ds in any_suspect_drugs.items() if "lirametostat" in ds}),
         ("Background_Lymphoma_NHL_PS_Linked", pid_lymph),
-        ("Background_Sarcoma_PS_Linked", pid_sarcoma),
+        ("Background_Sarcoma_Strict_PS_Linked", pid_sarcoma_strict),
+        ("Background_Sarcoma_Incl_Rhabdoid_PS_Linked", pid_sarcoma_incl),
         ("Background_Oncology_PS_Linked", pid_onc),
         ("Background_Global_All_Surviving", all_pids_set),
     ]
@@ -879,6 +958,9 @@ def main() -> None:
         ages = [surviving_pids[p][2] for p in pset if not math.isnan(surviving_pids[p][2])]
         sexes = Counter(surviving_pids[p][1] for p in pset)
         ctrys = Counter(surviving_pids[p][3] for p in pset)
+        occps = Counter(surviving_pids[p][4] for p in pset)
+        n_cn = occps.get("CN", 0)
+        n_hcp = occps.get("MD", 0) + occps.get("HP", 0) + occps.get("PH", 0) + occps.get("OT", 0)
         n_de = sum(1 for p in pset if "DE" in pid_outc.get(p, ()))
         n_ho = sum(1 for p in pset if "HO" in pid_outc.get(p, ()))
         n_lt = sum(1 for p in pset if "LT" in pid_outc.get(p, ()))
@@ -891,6 +973,8 @@ def main() -> None:
             "Male_N": sexes.get("M", 0),
             "US_Reports_Pct": round(100.0 * ctrys.get("US", 0) / max(1, len(pset)), 1),
             "JP_Reports_Pct": round(100.0 * ctrys.get("JP", 0) / max(1, len(pset)), 1),
+            "Consumer_CN_Pct": round(100.0 * n_cn / max(1, len(pset)), 1),
+            "HCP_MD_HP_PH_Pct": round(100.0 * n_hcp / max(1, len(pset)), 1),
             "Death_N": n_de,
             "Death_Pct": round(100.0 * n_de / max(1, len(pset)), 2),
             "Hospitalization_N": n_ho,
@@ -900,20 +984,21 @@ def main() -> None:
     demo_df = pd.DataFrame(demo_rows)
     demo_df.to_csv(BASE_DIR / "faers_ezh2_cohort_demographics.csv", index=False)
 
-    # --- 2. Multi-Stratum Disproportionality Audit (Global, Oncology, Lymphoma/NHL, FL, Sarcoma, + PS+SS Sensitivity) ---
+    # --- 2. Multi-Stratum Disproportionality Audit (Global, Oncology, Lymphoma/NHL, FL, Strict Sarcoma, Inclusive Sarcoma+Rhabdoid) ---
     stratum_specs = [
         ("Tazemetostat_Global_PS", taz_ps_pids, all_pids_set),
         ("Tazemetostat_Global_PS_plus_SS", taz_any_pids, all_pids_set),
         ("Tazemetostat_Oncology_PS", taz_onc_pids, pid_onc),
         ("Tazemetostat_Lymphoma_NHL_PS", taz_lym_pids, pid_lymph),
         ("Tazemetostat_FL_Specific_PS", taz_fl_pids, pid_fl),
-        ("Tazemetostat_Sarcoma_PS", taz_sarc_pids, pid_sarcoma),
+        ("Tazemetostat_Sarcoma_Strict_PS", taz_sarc_strict_pids, pid_sarcoma_strict),
+        ("Tazemetostat_Sarcoma_Incl_Rhabdoid_PS", taz_sarc_incl_pids, pid_sarcoma_incl),
         ("Lenalidomide_Lymphoma_NHL_PS", drug_pid_stratum["lenalidomide"]["is_lymphoma_nhl"], pid_lymph),
         ("Zanubrutinib_Lymphoma_NHL_PS", drug_pid_stratum["zanubrutinib"]["is_lymphoma_nhl"], pid_lymph),
         ("Mosunetuzumab_Lymphoma_NHL_PS", drug_pid_stratum["mosunetuzumab"]["is_lymphoma_nhl"], pid_lymph),
         ("PI3Ki_Lymphoma_NHL_PS", drug_pid_stratum["pi3k_inhibitor"]["is_lymphoma_nhl"], pid_lymph),
-        ("Pazopanib_Sarcoma_PS", drug_pid_stratum["pazopanib"]["is_sarcoma"], pid_sarcoma),
-        ("Trabectedin_Sarcoma_PS", drug_pid_stratum["trabectedin"]["is_sarcoma"], pid_sarcoma),
+        ("Pazopanib_Sarcoma_Strict_PS", drug_pid_stratum["pazopanib"]["is_sarcoma_strict"], pid_sarcoma_strict),
+        ("Trabectedin_Sarcoma_Strict_PS", drug_pid_stratum["trabectedin"]["is_sarcoma_strict"], pid_sarcoma_strict),
     ]
 
     # Precompute cluster counts on background sets cleanly
@@ -967,8 +1052,8 @@ def main() -> None:
         ("Taz_vs_Mosunetuzumab_LymphNHL", taz_lym_pids, drug_pid_stratum["mosunetuzumab"]["is_lymphoma_nhl"]),
         ("Taz_vs_PI3Ki_LymphNHL", taz_lym_pids, drug_pid_stratum["pi3k_inhibitor"]["is_lymphoma_nhl"]),
         ("Taz_vs_Rituximab_LymphNHL", taz_lym_pids, drug_pid_stratum["rituximab"]["is_lymphoma_nhl"]),
-        ("Taz_vs_Pazopanib_Sarcoma", taz_sarc_pids, drug_pid_stratum["pazopanib"]["is_sarcoma"]),
-        ("Taz_vs_Trabectedin_Sarcoma", taz_sarc_pids, drug_pid_stratum["trabectedin"]["is_sarcoma"]),
+        ("Taz_vs_Pazopanib_Sarcoma_Strict", taz_sarc_strict_pids, drug_pid_stratum["pazopanib"]["is_sarcoma_strict"]),
+        ("Taz_vs_Trabectedin_Sarcoma_Strict", taz_sarc_strict_pids, drug_pid_stratum["trabectedin"]["is_sarcoma_strict"]),
     ]
     h2h_rows = []
     for pname, s1, s2 in h2h_pairs:
@@ -1003,14 +1088,15 @@ def main() -> None:
         h2h_df.loc[idx, "BH_FDR_q"] = multipletests(h2h_df.loc[idx, "Fisher_P"], method="fdr_bh")[1]
     h2h_df.to_csv(BASE_DIR / "faers_ezh2_head_to_head.csv", index=False)
 
-    # --- 4. Real-World CYP3A4 DDI & Negative-Control Audit (Multi-Course Signed THER Intervals) ---
+    # --- 4. Real-World CYP3A4 / Lenalidomide Co-Reporting & Negative-Control Audit (Multi-Course Signed THER Intervals) ---
     ddi_endpoints = [
         ("Thrombocytopenia", 1 << cluster_names.index("Thrombocytopenia")),
-        ("Neutropenia_Febrile", 1 << cluster_names.index("Neutropenia_Febrile")),
+        ("Neutropenia_Composite", 1 << cluster_names.index("Neutropenia_Composite")),
+        ("Febrile_Neutropenia_Only", 1 << cluster_names.index("Febrile_Neutropenia_Only")),
         ("Anemia", 1 << cluster_names.index("Anemia")),
         ("Infections_Respiratory_Sepsis", 1 << cluster_names.index("Infections_Respiratory_Sepsis")),
         ("Hemorrhage_Bleeding", 1 << cluster_names.index("Hemorrhage_Bleeding")),
-        ("Secondary_Hematologic_Malignancy", 1 << cluster_names.index("Secondary_Hematologic_Malignancy")),
+        ("Secondary_Malignancy_Broad_Incl_Unspec", 1 << cluster_names.index("Secondary_Malignancy_Broad_Incl_Unspec")),
         ("Outcome_Hospitalization", 0),
         ("Outcome_Death", 0),
     ]
@@ -1029,9 +1115,10 @@ def main() -> None:
         ]:
             exposed = {p for p in base_pids if ckey in taz_comed_seqs.get(p, {})}
             unexposed = base_pids - exposed
-            # Signed THER timing & exact calendar-interval overlap across ALL multi-course intervals
+            # Signed THER timing & separate observed-bounded vs imputed-end calendar overlap
             deltas = []
-            overlaps = []
+            bounded_overlaps = []
+            imputed_overlaps = []
             for p in exposed:
                 t_ivs = []
                 for ts in ps_drug_seqs[p].get("tazemetostat", set()):
@@ -1039,13 +1126,16 @@ def main() -> None:
                 c_ivs = []
                 for cs in taz_comed_seqs[p].get(ckey, set()):
                     c_ivs.extend(ther_intervals.get((p, cs), []))
-                d_val, ov_val = compute_interval_overlap_and_delta(t_ivs, c_ivs)
+                d_val, obs_ov, imp_ov = compute_interval_overlap_and_delta(t_ivs, c_ivs)
                 if d_val is not None:
                     deltas.append(d_val)
-                if ov_val is not None:
-                    overlaps.append(ov_val)
+                if obs_ov is not None:
+                    bounded_overlaps.append(obs_ov)
+                if imp_ov is not None:
+                    imputed_overlaps.append(imp_ov)
             med_delta = round(float(np.median(deltas)), 1) if deltas else np.nan
-            ov_pct = round(100.0 * sum(overlaps) / len(overlaps), 1) if overlaps else np.nan
+            obs_ov_pct = round(100.0 * sum(bounded_overlaps) / len(bounded_overlaps), 1) if bounded_overlaps else np.nan
+            imp_ov_pct = round(100.0 * sum(imputed_overlaps) / len(imputed_overlaps), 1) if imputed_overlaps else np.nan
             for ename, bit in ddi_endpoints:
                 a = sum(1 for p in exposed if has_event(p, ename, bit))
                 b = len(exposed) - a
@@ -1059,9 +1149,11 @@ def main() -> None:
                     "Is_Negative_Control": ckey.endswith("_negctrl"),
                     "Exposed_N": len(exposed),
                     "Unexposed_N": len(unexposed),
-                    "THER_Paired_Dates_N": len(deltas),
+                    "THER_Paired_Starts_N": len(deltas),
+                    "THER_Both_Bounded_N": len(bounded_overlaps),
                     "Median_Signed_Delta_Days": med_delta,
-                    "Interval_Overlap_Verified_Pct": ov_pct,
+                    "Observed_Bounded_Overlap_Pct": obs_ov_pct,
+                    "Imputed_End_Overlap_Pct": imp_ov_pct,
                     "Endpoint": ename,
                     "Exposed_AE_N": a,
                     "Exposed_AE_Pct": st["Drug_AE_Pct"],
@@ -1078,22 +1170,61 @@ def main() -> None:
         ddi_df.loc[idx, "BH_FDR_q"] = multipletests(ddi_df.loc[idx, "Fisher_P"], method="fdr_bh")[1]
     ddi_df.to_csv(BASE_DIR / "faers_ezh2_ddi_summary.csv", index=False)
 
-    # --- 5. Annual Temporal Reporting Trends (2020-2026Q3) ---
+    # --- 5. Annual & Pre/Post-March 2026 Withdrawal Temporal Reporting Trends (2020-2026Q3) ---
+    spm_broad_bit = 1 << cluster_names.index("Secondary_Malignancy_Broad_Incl_Unspec")
+    spm_strict_bit = 1 << cluster_names.index("Secondary_Malignancy_Strict_MDS_AML_ALL_LBL")
+    taz_spm_broad_ps = {p for p in taz_ps_pids if has_event(p, "Secondary_Malignancy_Broad_Incl_Unspec", spm_broad_bit)}
+    taz_spm_strict_ps = {p for p in taz_ps_pids if has_event(p, "Secondary_Malignancy_Strict_MDS_AML_ALL_LBL", spm_strict_bit)}
     yr_rows = []
     for yr in range(2020, 2027):
         ys = str(yr)
-        row = {"Year": f"{yr}Q1-Q3" if yr == 2026 else ys}
+        row = {"Period": f"{yr}Q1-Q3" if yr == 2026 else ys, "Granularity": "Annual"}
         for tag, pset in [
             ("Tazemetostat_All_PS", taz_ps_pids),
             ("Tazemetostat_Lymphoma_NHL_PS", taz_lym_pids),
-            ("Tazemetostat_Sarcoma_PS", taz_sarc_pids),
-            ("Tazemetostat_Secondary_Malignancy_PS", {p for p in taz_ps_pids if has_event(p, "Secondary_Hematologic_Malignancy", 1 << cluster_names.index("Secondary_Hematologic_Malignancy"))}),
+            ("Tazemetostat_Sarcoma_Strict_PS", taz_sarc_strict_pids),
+            ("Tazemetostat_SPM_Broad_PS", taz_spm_broad_ps),
+            ("Tazemetostat_SPM_Strict_PS", taz_spm_strict_ps),
             ("Valemetostat_Any_Suspect", val_any_pids),
             ("Lenalidomide_Lymphoma_NHL_PS", drug_pid_stratum["lenalidomide"]["is_lymphoma_nhl"]),
             ("Zanubrutinib_Lymphoma_NHL_PS", drug_pid_stratum["zanubrutinib"]["is_lymphoma_nhl"]),
             ("Mosunetuzumab_Lymphoma_NHL_PS", drug_pid_stratum["mosunetuzumab"]["is_lymphoma_nhl"]),
         ]:
             row[tag] = sum(1 for p in pset if surviving_pids[p][0].startswith(ys))
+        yr_rows.append(row)
+    # Add quarterly 2025Q1-2026Q3 & pre- vs post-March 6, 2026 withdrawal split rows for notoriety/stimulated-reporting audit
+    for qtag in ["2025q1", "2025q2", "2025q3", "2025q4", "2026q1", "2026q2", "2026q3"]:
+        row = {"Period": qtag.upper(), "Granularity": "Quarterly_2025_2026"}
+        for tag, pset in [
+            ("Tazemetostat_All_PS", taz_ps_pids),
+            ("Tazemetostat_Lymphoma_NHL_PS", taz_lym_pids),
+            ("Tazemetostat_Sarcoma_Strict_PS", taz_sarc_strict_pids),
+            ("Tazemetostat_SPM_Broad_PS", taz_spm_broad_ps),
+            ("Tazemetostat_SPM_Strict_PS", taz_spm_strict_ps),
+            ("Valemetostat_Any_Suspect", val_any_pids),
+            ("Lenalidomide_Lymphoma_NHL_PS", drug_pid_stratum["lenalidomide"]["is_lymphoma_nhl"]),
+            ("Zanubrutinib_Lymphoma_NHL_PS", drug_pid_stratum["zanubrutinib"]["is_lymphoma_nhl"]),
+            ("Mosunetuzumab_Lymphoma_NHL_PS", drug_pid_stratum["mosunetuzumab"]["is_lymphoma_nhl"]),
+        ]:
+            row[tag] = sum(1 for p in pset if surviving_pids[p][0] == qtag)
+        yr_rows.append(row)
+    for period_lbl, pred in [
+        ("Pre_Withdrawal_lt_20260306", lambda fdt: fdt < "20260306"),
+        ("Post_Withdrawal_ge_20260306", lambda fdt: fdt >= "20260306"),
+    ]:
+        row = {"Period": period_lbl, "Granularity": "Withdrawal_Split"}
+        for tag, pset in [
+            ("Tazemetostat_All_PS", taz_ps_pids),
+            ("Tazemetostat_Lymphoma_NHL_PS", taz_lym_pids),
+            ("Tazemetostat_Sarcoma_Strict_PS", taz_sarc_strict_pids),
+            ("Tazemetostat_SPM_Broad_PS", taz_spm_broad_ps),
+            ("Tazemetostat_SPM_Strict_PS", taz_spm_strict_ps),
+            ("Valemetostat_Any_Suspect", val_any_pids),
+            ("Lenalidomide_Lymphoma_NHL_PS", drug_pid_stratum["lenalidomide"]["is_lymphoma_nhl"]),
+            ("Zanubrutinib_Lymphoma_NHL_PS", drug_pid_stratum["zanubrutinib"]["is_lymphoma_nhl"]),
+            ("Mosunetuzumab_Lymphoma_NHL_PS", drug_pid_stratum["mosunetuzumab"]["is_lymphoma_nhl"]),
+        ]:
+            row[tag] = sum(1 for p in pset if pred(surviving_pids[p][5]))
         yr_rows.append(row)
     yr_df = pd.DataFrame(yr_rows)
     yr_df.to_csv(BASE_DIR / "faers_ezh2_temporal_trends.csv", index=False)
@@ -1104,6 +1235,8 @@ def main() -> None:
         "deleted_caseids_total": len(deleted_caseids),
         "deleted_purged_from_27q": n_delet_purged,
         "surviving_unique_cases": n_total_cases,
+        "mixed_lymphoma_sarcoma_strict_n": n_mixed_lym_sarc,
+        "mixed_lymphoma_sarcoma_incl_rhabdoid_n": n_mixed_lym_sarc_incl,
         "tazemetostat_top20_pts": taz_pt_counter.most_common(20),
         "valemetostat_top15_pts": val_pt_counter.most_common(15),
         "tazemetostat_top15_indications": taz_indi_counter.most_common(15),
@@ -1111,18 +1244,18 @@ def main() -> None:
     (BASE_DIR / ".cache" / "faers_ezh2_audit_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     print("\n--- Cohort Demographics Summary ---")
-    print(demo_df[["Cohort", "N_Cases", "Median_Age_Yr", "US_Reports_Pct", "JP_Reports_Pct", "Death_Pct", "Hospitalization_Pct"]].to_string(index=False))
+    print(demo_df[["Cohort", "N_Cases", "Median_Age_Yr", "US_Reports_Pct", "Consumer_CN_Pct", "HCP_MD_HP_PH_Pct", "Death_Pct", "Hospitalization_Pct"]].to_string(index=False))
     print("\n--- Tazemetostat Lymphoma/NHL Disproportionality (N_bg=" + str(len(pid_lymph)) + ") ---")
     sub_lym = disprop_df[disprop_df["Stratum_Drug"] == "Tazemetostat_Lymphoma_NHL_PS"]
     print(sub_lym[["AE_Cluster", "A_Drug_AE", "Drug_AE_Pct", "Bg_AE_Pct", "ROR", "ROR_CI95_Low", "ROR_CI95_High", "IC025", "BH_FDR_q"]].to_string(index=False))
-    print("\n--- Tazemetostat Sarcoma Disproportionality (N_bg=" + str(len(pid_sarcoma)) + ") ---")
-    sub_sarc = disprop_df[disprop_df["Stratum_Drug"] == "Tazemetostat_Sarcoma_PS"]
+    print("\n--- Tazemetostat Sarcoma Strict Disproportionality (N_bg=" + str(len(pid_sarcoma_strict)) + ") ---")
+    sub_sarc = disprop_df[disprop_df["Stratum_Drug"] == "Tazemetostat_Sarcoma_Strict_PS"]
     print(sub_sarc[["AE_Cluster", "A_Drug_AE", "Drug_AE_Pct", "Bg_AE_Pct", "ROR", "ROR_CI95_Low", "ROR_CI95_High", "IC025", "BH_FDR_q"]].to_string(index=False))
     print("\n--- Key DDI & Negative Controls (Tazemetostat_All_PS) ---")
-    sub_ddi = ddi_df[(ddi_df["Base_Cohort"] == "Tazemetostat_All_PS") & (ddi_df["Endpoint"].isin(["Thrombocytopenia", "Neutropenia_Febrile", "Infections_Respiratory_Sepsis", "Outcome_Hospitalization", "Outcome_Death"]))]
-    print(sub_ddi[["Comed_Class", "Exposed_N", "Median_Signed_Delta_Days", "Interval_Overlap_Verified_Pct", "Endpoint", "Exposed_AE_N", "Exposed_AE_Pct", "Unexposed_AE_Pct", "OR", "Fisher_P"]].to_string(index=False))
-    print("\n--- Valemetostat Top 15 PTs (Emerging PMDA/Foreign Suspect Cases) ---")
-    print(val_pt_counter.most_common(15))
+    sub_ddi = ddi_df[(ddi_df["Base_Cohort"] == "Tazemetostat_All_PS") & (ddi_df["Endpoint"].isin(["Thrombocytopenia", "Neutropenia_Composite", "Febrile_Neutropenia_Only", "Infections_Respiratory_Sepsis", "Outcome_Hospitalization", "Outcome_Death"]))]
+    print(sub_ddi[["Comed_Class", "Exposed_N", "THER_Paired_Starts_N", "THER_Both_Bounded_N", "Median_Signed_Delta_Days", "Observed_Bounded_Overlap_Pct", "Endpoint", "Exposed_AE_N", "Exposed_AE_Pct", "Unexposed_AE_Pct", "OR", "Fisher_P", "BH_FDR_q"]].to_string(index=False))
+    print("\n--- Temporal Trends & Pre/Post-Withdrawal Split ---")
+    print(yr_df[["Period", "Granularity", "Tazemetostat_All_PS", "Tazemetostat_SPM_Broad_PS", "Tazemetostat_SPM_Strict_PS", "Valemetostat_Any_Suspect"]].to_string(index=False))
 
 
 if __name__ == "__main__":

@@ -5,23 +5,25 @@ Crystal-Anchored Catalytic-EZH2 and Resistance-Bypassing Allosteric-EED
 Non-Catalytic PROTAC Blueprints.
 
 Benchmarks 10 clinical & literature reference compounds:
-  - REF-Tazemetostat  (TAZVERIK, PubChem CID 66558664, FDA-approved FL/ES)
-  - REF-Valemetostat  (EZHARMIA, PubChem CID 126481870, PMDA-approved dual EZH1/2)
-  - REF-Mevrometostat (PF-06821497, PubChem CID 118572065, Phase 3 CRPC EZH2i)
-  - REF-Tulmimetostat (CPI-0209, PubChem CID 155590998, Phase 2 dual EZH1/2)
+  - REF-Tazemetostat  (TAZVERIK, PubChem CID 66558664; US NDA 211723 withdrawn Jun 2026)
+  - REF-Valemetostat  (EZHARMIA, PubChem CID 126481870 connectivity; trans-1,4-cyclohexyl clinical stereoisomer)
+  - REF-Mevrometostat (PF-06821497, PubChem CID 118572065, PDB 4W2R CCD CJD, Phase 3 CRPC EZH2i)
+  - REF-Tulmimetostat (CPI-0209, PubChem CID 155590998 connectivity; trans-1,4-cyclohexyl clinical stereoisomer)
   - REF-GSK126        (GSK2816126, PubChem CID 68210102, PDB 5WG6 CCD A9G)
   - REF-CPI1205       (Lirametostat, PubChem CID 78320408, PDB 5LS6 class)
-  - REF-MAK683        (PubChem CID 121412508, PDB 7QK4 CCD EJR, clinical EEDi)
+  - REF-MAK683        (PubChem CID 121412508, PDB 7QK4 CCD EJR, clinical EEDi; NCT02900651 terminated)
   - REF-EED226        (PubChem CID 123132228, PDB 5GSA/5WUK CCD 73K, EEDi)
-  - REF-MS177         (PubChem CID 139413605, active (S)-pomalidomide EZH2-CRBN PROTAC)
+  - REF-MS177         (PubChem CID 139413605 connectivity; active (S)-pomalidomide EZH2-CRBN PROTAC)
   - REF-UNC6852       (PubChem CID 146014466, published EED226-VH032 EED-VHL PROTAC)
 
 Validates 6 untested computational PROTAC blueprints (EZH2-DEG-1..6) using
 authentic C4-(S)-lenalidomide and authentic unmethylated N-benzyl CH2
 (S,2S,4R)-VH032 (PubChem CID 77232228, InChIKey GFVIEZBZIUKYOG-SVFBPWRDSA-N),
-plus 15 automated RDKit unit and negative-control tests (strictly rejecting
-methylated Me-VH032 CID 122422951, C5/C7 lenalidomide regioisomers, (R)-enantiomers,
-cis-VH032, unassigned stereocenters, and invalid valences).
+plus 18 automated RDKit unit and negative-control tests (strictly rejecting
+free-amine (S)-Me-VH032 CID 122422951 [JOSFQWNOUSNZBP-UUZHKXTQSA-N],
+N-acetyl-(S)-Me-VH032 [JAHUHEDUDMTTTF-COWZOJLOSA-N], C5/C7 lenalidomide
+regioisomers, (R)-enantiomers, cis-VH032, unassigned stereocenters, and invalid
+valences; plus chiral parent-warhead vs. exit-analogue verification).
 """
 
 from __future__ import annotations
@@ -52,38 +54,46 @@ BASIC_ALIPH_AMINE_SMARTS = Chem.MolFromSmarts("[NX3;H2,H1,H0;!$(NC=O);!$(NS=O);!
 # Reference VH032 CID 77232228 exact SMILES & expected InChIKey
 VH032_CID77232228_SMILES = "CC1=C(SC=N1)C2=CC=C(C=C2)CNC(=O)[C@@H]3C[C@H](CN3C(=O)[C@H](C(C)(C)C)NC(=O)C)O"
 VH032_EXPECTED_INCHIKEY = "GFVIEZBZIUKYOG-SVFBPWRDSA-N"
-ME_VH032_CID122422951_SMILES = "CC1=C(SC=N1)C2=CC=C(C=C2)[C@H](C)NC(=O)[C@@H]3C[C@H](CN3C(=O)[C@H](C(C)(C)C)NC(=O)C)O"
+# Authentic free-amine (S)-Me-VH032 (PubChem CID 122422951, InChIKey JOSFQWNOUSNZBP-UUZHKXTQSA-N)
+ME_VH032_CID122422951_SMILES = "CC1=C(SC=N1)C2=CC=C(C=C2)[C@H](C)NC(=O)[C@@H]3C[C@H](CN3C(=O)[C@H](C(C)(C)C)N)O"
+ME_VH032_CID122422951_IK = "JOSFQWNOUSNZBP-UUZHKXTQSA-N"
+# N-acetylated (S)-Me-VH032 analogue (InChIKey JAHUHEDUDMTTTF-COWZOJLOSA-N)
+NAC_ME_VH032_SMILES = "CC1=C(SC=N1)C2=CC=C(C=C2)[C@H](C)NC(=O)[C@@H]3C[C@H](CN3C(=O)[C@H](C(C)(C)C)NC(=O)C)O"
+NAC_ME_VH032_IK = "JAHUHEDUDMTTTF-COWZOJLOSA-N"
 
 COMPOUNDS: list[dict[str, Any]] = [
     # --- 10 Clinical & Literature Benchmarks ---
     {
         "ID": "REF-Tazemetostat",
-        "Name": "Tazemetostat (TAZVERIK, SAM-comp EZH2i)",
+        "Name": "Tazemetostat (TAZVERIK; US NDA 211723 withdrawn Jun 2026)",
         "Class": "Clinical_Ref_EZH2i",
         "Pocket_Target": "EZH2_Catalytic_SET_SAL",
-        "PDB_Anchor": "5WG6/5LS6 class",
+        "PDB_Anchor": "5WG6/5LS6 class (no direct tazemetostat crystal)",
         "E3_Ligase": "None",
         "Bypass_Y111D_Y661D": "No (direct contact)",
+        "PubChem_Stereo_Provenance": "Exact PubChem CID 66558664 full InChIKey match",
         "SMILES": "CCN(C1CCOCC1)c1cc(-c2ccc(CN3CCOCC3)cc2)cc(C(=O)NCc2c(C)cc(C)[nH]c2=O)c1C",
     },
     {
         "ID": "REF-Valemetostat",
-        "Name": "Valemetostat (EZHARMIA, Dual EZH1/2i)",
+        "Name": "Valemetostat (EZHARMIA, PMDA-approved Dual EZH1/2i)",
         "Class": "Clinical_Ref_Dual_EZH1_2i",
         "Pocket_Target": "EZH2_EZH1_Catalytic_SET",
         "PDB_Anchor": "5LS6/7KSO class",
         "E3_Ligase": "None",
         "Bypass_Y111D_Y661D": "No (catalytic site)",
+        "PubChem_Stereo_Provenance": "PubChem CID 126481870 connectivity match (clinical trans-1,4-cyclohexyl specified; PubChem leaves cyclohexyl unspecified)",
         "SMILES": "CC1=CC(=C(C(=O)N1)CNC(=O)C2=CC(=C3C(=C2C)O[C@@](O3)(C)[C@H]4CC[C@@H](CC4)N(C)C)Cl)C",
     },
     {
         "ID": "REF-Mevrometostat",
-        "Name": "Mevrometostat (PF-06821497, Phase 3 CRPC)",
+        "Name": "Mevrometostat (PF-06821497, PDB 4W2R CCD CJD, Phase 3 CRPC)",
         "Class": "Clinical_Ref_EZH2i",
         "Pocket_Target": "EZH2_Catalytic_SET_SAL",
-        "PDB_Anchor": "4W2R/5LS6 class",
+        "PDB_Anchor": "4W2R (CJD = PF-06821497)",
         "E3_Ligase": "None",
-        "Bypass_Y111D_Y661D": "No (catalytic site)",
+        "Bypass_Y111D_Y661D": "No (Y111=3.27A, Y661=3.62A in 4W2R)",
+        "PubChem_Stereo_Provenance": "Exact PubChem CID 118572065 & PDB 4W2R CCD CJD full InChIKey match",
         "SMILES": "CC1=CC(=C(C(=O)N1)CN2CCC3=C(C=C(C(=C3C2=O)Cl)[C@@H](C4COC4)OC)Cl)OC",
     },
     {
@@ -94,6 +104,7 @@ COMPOUNDS: list[dict[str, Any]] = [
         "PDB_Anchor": "5LS6/7KSO class",
         "E3_Ligase": "None",
         "Bypass_Y111D_Y661D": "No (catalytic site)",
+        "PubChem_Stereo_Provenance": "PubChem CID 155590998 connectivity match (clinical trans-1,4-cyclohexyl specified; PubChem leaves cyclohexyl unspecified)",
         "SMILES": "CC1=CC(=C(C(=O)N1)CNC(=O)C2=CC(=C3C(=C2C)O[C@@](O3)(C)[C@H]4CC[C@@H](CC4)N5CC(C5)OC)Cl)SC",
     },
     {
@@ -104,6 +115,7 @@ COMPOUNDS: list[dict[str, Any]] = [
         "PDB_Anchor": "5WG6 (A9G)",
         "E3_Ligase": "None",
         "Bypass_Y111D_Y661D": "No (Y111=3.31A, Y661=3.29A)",
+        "PubChem_Stereo_Provenance": "Exact PubChem CID 68210102 & PDB 5WG6 CCD A9G full InChIKey match",
         "SMILES": "CC[C@H](C)n1cc(C)c2c(C(=O)NCc3c(C)cc(C)[nH]c3=O)cc(-c3ccc(N4CCNCC4)nc3)cc21",
     },
     {
@@ -114,16 +126,18 @@ COMPOUNDS: list[dict[str, Any]] = [
         "PDB_Anchor": "5LS6 (74D class)",
         "E3_Ligase": "None",
         "Bypass_Y111D_Y661D": "No (Y111=3.37A, Y661=3.79A)",
+        "PubChem_Stereo_Provenance": "Exact PubChem CID 78320408 full InChIKey match",
         "SMILES": "COc1cc(C)[nH]c(=O)c1CNC(=O)c1c(C)n([C@H](C)C2CCN(CC(F)(F)F)CC2)c2ccccc12",
     },
     {
         "ID": "REF-MAK683",
-        "Name": "MAK683 (Clinical Allosteric EEDi, PDB 7QK4)",
+        "Name": "MAK683 (Allosteric EEDi, PDB 7QK4; NCT02900651 terminated)",
         "Class": "Clinical_Ref_EEDi",
         "Pocket_Target": "EED_Allosteric_WD40",
         "PDB_Anchor": "7QK4 (EJR)",
         "E3_Ligase": "None",
-        "Bypass_Y111D_Y661D": "Yes (EED cage ~21A away)",
+        "Bypass_Y111D_Y661D": "Yes (EED cage; modeled overlay 9.86/12.45A to Y111/Y661; Ca 21A)",
+        "PubChem_Stereo_Provenance": "Exact PubChem CID 121412508 & PDB 7QK4 CCD EJR full InChIKey match",
         "SMILES": "Cc1ncccc1-c1cnc(NCc2c(F)ccc3c2CCO3)n2cnnc12",
     },
     {
@@ -133,7 +147,8 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Pocket_Target": "EED_Allosteric_WD40",
         "PDB_Anchor": "5GSA/5WUK (73K)",
         "E3_Ligase": "None",
-        "Bypass_Y111D_Y661D": "Yes (EED cage ~21A away)",
+        "Bypass_Y111D_Y661D": "Yes (EED cage; modeled overlay 10.24/12.92A to Y111/Y661; Ca 21A)",
+        "PubChem_Stereo_Provenance": "Exact PubChem CID 123132228 & PDB 5GSA CCD 73K full InChIKey match",
         "SMILES": "CS(=O)(=O)c1ccc(-c2cnc(NCc3ccco3)n3cnnc23)cc1",
     },
     {
@@ -141,9 +156,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "MS177 (Published EZH2-CRBN PROTAC, PMID:35210568)",
         "Class": "Literature_PROTAC_EZH2_CRBN",
         "Pocket_Target": "EZH2_Catalytic_SET_SAL",
-        "PDB_Anchor": "5WG6 piperazine exit",
+        "PDB_Anchor": "5WG6 piperazine N33 exit (transferred geometry)",
         "E3_Ligase": "CRBN_Pomalidomide",
         "Bypass_Y111D_Y661D": "No (catalytic warhead)",
+        "PubChem_Stereo_Provenance": "PubChem CID 139413605 connectivity match (active (S)-glutarimide specified; PubChem leaves glutarimide racemic)",
         "SMILES": "CC(C)n1ncc2c(C(=O)NCc3c(C)cc(C)[nH]c3=O)cc(-c3ccc(N4CCN(CCNC(=O)CCOCCNc5cccc6c5C(=O)N([C@H]5CCC(=O)NC5=O)C6=O)CC4)nc3)cc21",
     },
     {
@@ -151,9 +167,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "UNC6852 (Published EED-VHL PROTAC, PMID:31831267)",
         "Class": "Literature_PROTAC_EED_VHL",
         "Pocket_Target": "EED_Allosteric_WD40",
-        "PDB_Anchor": "5GSA/5WUK para-phenyl exit",
+        "PDB_Anchor": "5GSA/5WUK para-phenyl carboxamide analogue",
         "E3_Ligase": "VHL_VH032",
         "Bypass_Y111D_Y661D": "Yes (pan-PRC2 EED core)",
+        "PubChem_Stereo_Provenance": "Exact PubChem CID 146014466 full InChIKey match",
         "SMILES": "CC1=C(SC=N1)C2=CC=C(C=C2)CNC(=O)[C@@H]3C[C@H](CN3C(=O)[C@H](C(C)(C)C)NC(=O)CCCNC(=O)C4=CC=C(C=C4)C5=CN=C(N6C5=NN=C6)NCC7=CC=CO7)O",
     },
     # --- 6 Untested Computational PROTAC Blueprints (EZH2-DEG-1 through EZH2-DEG-6) ---
@@ -162,9 +179,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "Taz-BenzylAmide-PEG1-C4Len (Catalytic EZH2-CRBN)",
         "Class": "Blueprint_Catalytic_EZH2_CRBN",
         "Pocket_Target": "EZH2_Catalytic_SET_SAL",
-        "PDB_Anchor": "5WG6/5LS6 (35.5A^2 exit)",
+        "PDB_Anchor": "Tazemetostat benzylamide analogue (5WG6/5LS6 transferred exit)",
         "E3_Ligase": "CRBN",
-        "Bypass_Y111D_Y661D": "No (catalytic warhead; BasN neutralized 1->0)",
+        "Bypass_Y111D_Y661D": "No (catalytic analogue; BasN neutralized 1->0)",
+        "PubChem_Stereo_Provenance": "Untested blueprint (authentic C4-(S)-lenalidomide; 0 unassigned stereo)",
         "SMILES": "CCN(C1CCOCC1)c1cc(-c2ccc(CNC(=O)COCC(=O)Nc3cccc4c3CN([C@H]3CCC(=O)NC3=O)C4=O)cc2)cc(C(=O)NCc2c(C)cc(C)[nH]c2=O)c1C",
     },
     {
@@ -172,9 +190,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "GSK126-PipAmide-PEG1-C4Len (5WG6 Catalytic EZH2-CRBN)",
         "Class": "Blueprint_Catalytic_EZH2_CRBN",
         "Pocket_Target": "EZH2_Catalytic_SET_SAL",
-        "PDB_Anchor": "5WG6 (C34=35.47A^2)",
+        "PDB_Anchor": "5WG6 intact GSK126 (attach N33=27.34A^2; adj. C34=35.47A^2)",
         "E3_Ligase": "CRBN",
-        "Bypass_Y111D_Y661D": "No (5WG6-anchored; BasN neutralized 1->0)",
+        "Bypass_Y111D_Y661D": "No (5WG6 intact warhead; BasN neutralized 1->0)",
+        "PubChem_Stereo_Provenance": "Untested blueprint (intact (S)-GSK126 + C4-(S)-lenalidomide; 0 unassigned stereo)",
         "SMILES": "CC[C@H](C)n1cc(C)c2c(C(=O)NCc3c(C)cc(C)[nH]c3=O)cc(-c3ccc(N4CCN(C(=O)COCC(=O)Nc5cccc6c5CN([C@H]5CCC(=O)NC5=O)C6=O)CC4)nc3)cc21",
     },
     {
@@ -182,9 +201,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "GSK126-PipSucc-VH032 (5WG6 Catalytic EZH2-VHL)",
         "Class": "Blueprint_Catalytic_EZH2_VHL",
         "Pocket_Target": "EZH2_Catalytic_SET_SAL",
-        "PDB_Anchor": "5WG6 (C34=35.47A^2)",
+        "PDB_Anchor": "5WG6 intact GSK126 (attach N33=27.34A^2; adj. C34=35.47A^2)",
         "E3_Ligase": "VHL",
-        "Bypass_Y111D_Y661D": "No (5WG6-anchored VHL; BasN=0)",
+        "Bypass_Y111D_Y661D": "No (5WG6 intact warhead VHL; BasN=0)",
+        "PubChem_Stereo_Provenance": "Untested blueprint (intact (S)-GSK126 + unmeth (S,2S,4R)-VH032; 0 unassigned stereo)",
         "SMILES": "CC[C@H](C)n1cc(C)c2c(C(=O)NCc3c(C)cc(C)[nH]c3=O)cc(-c3ccc(N4CCN(C(=O)CCC(=O)N[C@H](C(=O)N5C[C@H](O)C[C@H]5C(=O)NCc5ccc(-c6scnc6C)cc5)C(C)(C)C)CC4)nc3)cc21",
     },
     {
@@ -192,9 +212,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "MAK683-Aryl-PEG2-C4Len (7QK4 Y111D-Bypass EED-CRBN)",
         "Class": "Blueprint_Allosteric_EED_CRBN",
         "Pocket_Target": "EED_Allosteric_WD40",
-        "PDB_Anchor": "7QK4 (C14=32.46A^2)",
+        "PDB_Anchor": "7QK4 MAK683 para-phenyl analogue (pos. analogue of C14=32.46A^2)",
         "E3_Ligase": "CRBN",
         "Bypass_Y111D_Y661D": "Yes (pan-PRC2 EED core; furan-free; BasN=0)",
+        "PubChem_Stereo_Provenance": "Untested blueprint (MAK683 phenyl analogue + C4-(S)-lenalidomide; 0 unassigned stereo)",
         "SMILES": "O=C(COCCNC(=O)c1ccc(-c2cnc(NCc3c(F)ccc4c3CCO4)n3cnnc23)cc1)Nc1cccc2c1CN([C@H]1CCC(=O)NC1=O)C2=O",
     },
     {
@@ -202,9 +223,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "MAK683-Aryl-C3-VH032 (7QK4 Y111D-Bypass EED-VHL)",
         "Class": "Blueprint_Allosteric_EED_VHL",
         "Pocket_Target": "EED_Allosteric_WD40",
-        "PDB_Anchor": "7QK4 (C14=32.46A^2)",
+        "PDB_Anchor": "7QK4 MAK683 para-phenyl analogue (pos. analogue of C14=32.46A^2)",
         "E3_Ligase": "VHL",
         "Bypass_Y111D_Y661D": "Yes (furan-free UNC6852 upgrade; BasN=0)",
+        "PubChem_Stereo_Provenance": "Untested blueprint (MAK683 phenyl analogue + unmeth (S,2S,4R)-VH032; 0 unassigned stereo)",
         "SMILES": "CC1=C(SC=N1)C2=CC=C(C=C2)CNC(=O)[C@@H]3C[C@H](CN3C(=O)[C@H](C(C)(C)C)NC(=O)CCCNC(=O)c4ccc(-c5cnc(NCc6c(F)ccc7c6CCO7)n6cnnc56)cc4)O",
     },
     {
@@ -212,9 +234,10 @@ COMPOUNDS: list[dict[str, Any]] = [
         "Name": "MAK683-Aryl-RigidPipAc-C4Len (7QK4 Low-HBD EED-CRBN)",
         "Class": "Blueprint_Allosteric_EED_CRBN",
         "Pocket_Target": "EED_Allosteric_WD40",
-        "PDB_Anchor": "7QK4 (C14=32.46A^2)",
+        "PDB_Anchor": "7QK4 MAK683 para-phenyl analogue (pos. analogue of C14=32.46A^2)",
         "E3_Ligase": "CRBN",
-        "Bypass_Y111D_Y661D": "Yes (rigid piperazine; HBD=3, RotB=9, furan-free)",
+        "Bypass_Y111D_Y661D": "Yes (rigid piperazine; HBD=3, RotB=9, BasN=1, furan-free)",
+        "PubChem_Stereo_Provenance": "Untested blueprint (MAK683 phenyl analogue + C4-(S)-lenalidomide; 0 unassigned stereo)",
         "SMILES": "O=C(CN1CCN(C(=O)c2ccc(-c3cnc(NCc4c(F)ccc5c4CCO5)n4cnnc34)cc2)CC1)Nc1cccc2c1CN([C@H]1CCC(=O)NC1=O)C2=O",
     },
 ]
@@ -252,8 +275,17 @@ def check_unmeth_2s4r_vh032(mol: Chem.Mol) -> tuple[bool, str]:
     return False, f"Wrong_VH032_Stereo({[(chiral_dict.get(m[4]), chiral_dict.get(m[15]), chiral_dict.get(m[12])) for m in matches]})"
 
 
-def abbvie_mps(clogp: float, nar: int, rotb: int) -> float:
-    """AbbVie Multi-Parameter Scoring (MPS) index for bRo5 oral bioavailability proxy."""
+def ab_mps_clogp_proxy(clogp: float, nar: int, rotb: int) -> float:
+    """Published DeGoey et al. (J Med Chem 2018, PMID: 28926247) AbbVie AB-MPS
+    formula |cLogD_7.4 - 3| + NAr + RotB evaluated using Crippen cLogP as an
+    offline neutral-species surrogate for cLogD_7.4 (pH-dependent ionization
+    differs for BasN >= 1 compounds)."""
+    return abs(clogp - 3.0) + float(nar) + float(rotb)
+
+
+def excess_bro5_heuristic(clogp: float, nar: int, rotb: int) -> float:
+    """Thresholded excess-bRo5 penalty heuristic |cLogP - 3| + max(0, NAr - 4) + max(0, RotB - 10)
+    (distinct from published AbbVie AB-MPS; reported for full transparency)."""
     return abs(clogp - 3.0) + max(0.0, float(nar) - 4.0) + max(0.0, float(rotb) - 10.0)
 
 
@@ -316,41 +348,49 @@ def run_unit_tests(df: pd.DataFrame) -> pd.DataFrame:
     n_uniq_ik = int(df["InChIKey"].nunique())
     add_test("T08", "Positive_Uniqueness", "All 16 compounds have unique InChIKeys", n_uniq_ik == len(df), f"unique={n_uniq_ik}/{len(df)}")
 
-    # --- 7 Negative-Control Tests ---
-    # T9: Strictly reject methylated (S)-Me-VH032 (PubChem CID 122422951)
-    ok_me, msg_me = check_unmeth_2s4r_vh032(Chem.MolFromSmiles(ME_VH032_CID122422951_SMILES))
-    add_test("T09", "Negative_Control", "Reject benzylic-methylated Me-VH032 (CID 122422951)", not ok_me, msg_me)
+    # --- 8 Negative-Control & Structural Fidelity Tests ---
+    # T9: Strictly reject authentic free-amine (S)-Me-VH032 (PubChem CID 122422951)
+    m_me_free = Chem.MolFromSmiles(ME_VH032_CID122422951_SMILES)
+    ik_me_free = MolToInchiKey(m_me_free)
+    ok_me_free, msg_me_free = check_unmeth_2s4r_vh032(m_me_free)
+    add_test("T09", "Negative_Control", "Reject authentic free-amine (S)-Me-VH032 (CID 122422951)", (not ok_me_free) and (ik_me_free == ME_VH032_CID122422951_IK), f"IK={ik_me_free}, {msg_me_free}")
 
-    # T10: Strictly reject cis-(S,2S,4S)-VH032 diastereomer (inactive VHL control!)
+    # T10: Strictly reject N-acetyl-(S)-Me-VH032 benzylic-methylated analogue
+    m_me_ac = Chem.MolFromSmiles(NAC_ME_VH032_SMILES)
+    ik_me_ac = MolToInchiKey(m_me_ac)
+    ok_me_ac, msg_me_ac = check_unmeth_2s4r_vh032(m_me_ac)
+    add_test("T10", "Negative_Control", "Reject N-acetyl-(S)-Me-VH032 benzylic-methylated analogue", (not ok_me_ac) and (ik_me_ac == NAC_ME_VH032_IK), f"IK={ik_me_ac}, {msg_me_ac}")
+
+    # T11: Strictly reject cis-(S,2S,4S)-VH032 diastereomer (inactive VHL control!)
     cis_vh = "CC1=C(SC=N1)C2=CC=C(C=C2)CNC(=O)[C@@H]3C[C@@H](CN3C(=O)[C@H](C(C)(C)C)NC(=O)C)O"
     ok_cis, msg_cis = check_unmeth_2s4r_vh032(Chem.MolFromSmiles(cis_vh))
-    add_test("T10", "Negative_Control", "Reject inactive cis-(S,2S,4S)-VH032 diastereomer", not ok_cis, msg_cis)
+    add_test("T11", "Negative_Control", "Reject inactive cis-(S,2S,4S)-VH032 diastereomer", not ok_cis, msg_cis)
 
-    # T11: Strictly reject (R)-glutarimide C4-lenalidomide enantiomer
+    # T12: Strictly reject (R)-glutarimide C4-lenalidomide enantiomer
     r_len = "CC(=O)Nc1cccc2c1CN([C@@H]1CCC(=O)NC1=O)C2=O"
     ok_rlen, msg_rlen = check_c4_s_lenalidomide(Chem.MolFromSmiles(r_len))
-    add_test("T11", "Negative_Control", "Reject (R)-glutarimide C4-lenalidomide enantiomer", not ok_rlen, msg_rlen)
+    add_test("T12", "Negative_Control", "Reject (R)-glutarimide C4-lenalidomide enantiomer", not ok_rlen, msg_rlen)
 
-    # T12: Strictly reject C5-lenalidomide regioisomer
+    # T13: Strictly reject C5-lenalidomide regioisomer
     c5_len = "CC(=O)Nc1ccc2c(c1)CN([C@H]1CCC(=O)NC1=O)C2=O"
     ok_c5, msg_c5 = check_c4_s_lenalidomide(Chem.MolFromSmiles(c5_len))
-    add_test("T12", "Negative_Control", "Reject C5-substituted lenalidomide regioisomer", not ok_c5, msg_c5)
+    add_test("T13", "Negative_Control", "Reject C5-substituted lenalidomide regioisomer", not ok_c5, msg_c5)
 
-    # T13: Strictly reject C7-lenalidomide regioisomer (ortho to C=O instead of CH2)
+    # T14: Strictly reject C7-lenalidomide regioisomer (ortho to C=O instead of CH2)
     c7_len = "CC(=O)Nc1cccc2c1C(=O)N([C@H]1CCC(=O)NC1=O)C2"
     ok_c7, msg_c7 = check_c4_s_lenalidomide(Chem.MolFromSmiles(c7_len))
-    add_test("T13", "Negative_Control", "Reject C7-substituted lenalidomide regioisomer", not ok_c7, msg_c7)
+    add_test("T14", "Negative_Control", "Reject C7-substituted lenalidomide regioisomer", not ok_c7, msg_c7)
 
-    # T14: Detect unassigned stereocenter on racemic lenalidomide
+    # T15: Detect unassigned stereocenter on racemic lenalidomide
     rac_len = Chem.MolFromSmiles("CC(=O)Nc1cccc2c1CN(C1CCC(=O)NC1=O)C2=O")
     unass_rac = [x for x in Chem.FindMolChiralCenters(rac_len, includeUnassigned=True, useLegacyImplementation=False) if x[1] == "?"]
-    add_test("T14", "Negative_Control", "Detect unassigned racemic glutarimide stereocenter", len(unass_rac) == 1, f"unassigned={unass_rac}")
+    add_test("T15", "Negative_Control", "Detect unassigned racemic glutarimide stereocenter", len(unass_rac) == 1, f"unassigned={unass_rac}")
 
-    # T15: Reject invalid pentavalent carbon SMILES
+    # T16: Reject invalid pentavalent carbon SMILES
     bad_mol = Chem.MolFromSmiles("C(C)(C)(C)(C)C")
-    add_test("T15", "Negative_Control", "Reject chemically invalid pentavalent carbon SMILES", bad_mol is None, f"parsed={bad_mol}")
+    add_test("T16", "Negative_Control", "Reject chemically invalid pentavalent carbon SMILES", bad_mol is None, f"parsed={bad_mol}")
 
-    # T16: Exact PubChem / RCSB CCD InChIKey identity check across clinical & literature benchmarks
+    # T17: Exact PubChem / RCSB CCD InChIKey identity check across 7 exact-stereo benchmarks + block-1 connectivity on 3 resolved-stereo clinical/literature benchmarks
     expected_iks = {
         "REF-Tazemetostat": "NSQSAUGJQHDYNO-UHFFFAOYSA-N",
         "REF-Mevrometostat": "RXCVUHMIWHRLDF-HXUWFJFHSA-N",
@@ -360,9 +400,22 @@ def run_unit_tests(df: pd.DataFrame) -> pd.DataFrame:
         "REF-EED226": "DYIRSNMPIZZNBK-UHFFFAOYSA-N",
         "REF-UNC6852": "PPNNFXIBKLCMTI-WXEAQWFJSA-N",
     }
+    expected_conn = {
+        "REF-Valemetostat": "SSDRNUPMYCFXGM",
+        "REF-Tulmimetostat": "CAAWBLRXQXMGHV",
+        "REF-MS177": "LRMNSTSNSCJHGZ",
+    }
     ik_map = dict(zip(df["ID"], df["InChIKey"]))
     mismatches = {k: (v, ik_map.get(k)) for k, v in expected_iks.items() if ik_map.get(k) != v}
-    add_test("T16", "Positive_Identity", "7 clinical/CCD benchmarks match exact PubChem/RCSB InChIKeys", len(mismatches) == 0, f"mismatches={mismatches}")
+    conn_mismatches = {k: (v, ik_map.get(k, "").split("-")[0]) for k, v in expected_conn.items() if ik_map.get(k, "").split("-")[0] != v}
+    add_test("T17", "Positive_Identity", "7 exact full-InChIKey + 3 connectivity-verified resolved-stereo benchmarks", len(mismatches) == 0 and len(conn_mismatches) == 0, f"full_mismatches={mismatches}, conn_mismatches={conn_mismatches}")
+
+    # T18: Explicit chiral parent-warhead vs. exit-vector analogue verification
+    gsk_q = Chem.MolFromSmiles(df.loc[df["ID"] == "REF-GSK126", "Canonical_SMILES"].iloc[0])
+    mak_core_q = Chem.MolFromSmiles("c1ccc(-c2cnc(NCc3c(F)ccc4c3CCO4)n3cnnc23)cc1")
+    deg23_intact = all(Chem.MolFromSmiles(df.loc[df["ID"] == cid, "Canonical_SMILES"].iloc[0]).HasSubstructMatch(gsk_q, useChirality=True) for cid in ["EZH2-DEG-2", "EZH2-DEG-3"])
+    deg456_analogue = all(Chem.MolFromSmiles(df.loc[df["ID"] == cid, "Canonical_SMILES"].iloc[0]).HasSubstructMatch(mak_core_q, useChirality=True) for cid in ["EZH2-DEG-4", "EZH2-DEG-5", "EZH2-DEG-6"])
+    add_test("T18", "Positive_Warhead", "Intact chiral GSK126 in DEG-2/3 and furan-free MAK683 phenyl core in DEG-4/5/6", deg23_intact and deg456_analogue, f"DEG2_3_intact_GSK126={deg23_intact}, DEG4_6_MAK_core={deg456_analogue}")
 
     return pd.DataFrame(tests)
 
@@ -392,7 +445,8 @@ def main() -> None:
         nar = rdMolDescriptors.CalcNumAromaticRings(mol)
         fsp3 = rdMolDescriptors.CalcFractionCSP3(mol)
         qed_v = QED.qed(mol)
-        mps = abbvie_mps(clogp, nar, rotb)
+        ab_mps_proxy = ab_mps_clogp_proxy(clogp, nar, rotb)
+        exc_bro5 = excess_bro5_heuristic(clogp, nar, rotb)
         bas_n = len(mol.GetSubstructMatches(BASIC_ALIPH_AMINE_SMARTS))
 
         chiral = Chem.FindMolChiralCenters(mol, includeUnassigned=True, useLegacyImplementation=False)
@@ -432,7 +486,8 @@ def main() -> None:
             "NumArRings": int(nar),
             "Fsp3": round(fsp3, 3),
             "Basic_Amines_N": int(bas_n),
-            "AbbVie_MPS": round(mps, 2),
+            "AB_MPS_cLogP_Proxy": round(ab_mps_proxy, 2),
+            "Excess_bRo5_Heuristic": round(exc_bro5, 2),
             "QED": round(qed_v, 3),
             "Chiral_Centers_N": n_chiral,
             "Unassigned_Stereo_N": n_unassigned,
@@ -440,6 +495,7 @@ def main() -> None:
             "Brenk_Alerts_N": len(brenk_hits),
             "Brenk_Alert_Names": "; ".join(brenk_hits) if brenk_hits else "None",
             "hERG_Risk_Proxy": herg_risk_proxy(clogp, bas_n, tpsa),
+            "PubChem_Stereo_Provenance": item["PubChem_Stereo_Provenance"],
             "InChIKey": ik,
             "Canonical_SMILES": canon_smi,
         })
@@ -450,7 +506,7 @@ def main() -> None:
     ut_df = run_unit_tests(df)
     ut_df.to_csv(BASE_DIR / "ezh2_protac_unit_tests.csv", index=False)
 
-    print(df[["ID", "Pocket_Target", "E3_Ligase", "MW", "cLogP", "TPSA", "HBD", "Basic_Amines_N", "AbbVie_MPS", "QED", "PAINS_Alerts_N", "Brenk_Alerts_N", "Unassigned_Stereo_N"]].to_string(index=False))
+    print(df[["ID", "Pocket_Target", "E3_Ligase", "MW", "cLogP", "TPSA", "HBD", "Basic_Amines_N", "AB_MPS_cLogP_Proxy", "Excess_bRo5_Heuristic", "QED", "PAINS_Alerts_N", "Brenk_Alerts_N", "Unassigned_Stereo_N"]].to_string(index=False))
     print(f"\nAll RDKit unit & negative-control tests PASSED: {int(ut_df['Passed'].sum())}/{len(ut_df)}")
     for _, r in df[df["Brenk_Alerts_N"] > 0].iterrows():
         print(f"  Brenk note [{r['ID']}]: {r['Brenk_Alert_Names']}")

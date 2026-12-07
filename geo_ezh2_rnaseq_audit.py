@@ -11,17 +11,21 @@ Primary human NCBI GEO bulk RNA-seq cohorts uniformly reanalyzed:
   3. GSE232612 (PMID: 38229201): WSU-DLCL2 (EZH2-Y646F) DLBCL treated with
      allosteric EED inhibitor MAK683 vs DMSO in vitro & in vivo (FPKM, n=12).
   4. GSE213845 (PMID: 38315003): G-401 (SMARCB1-null rhabdoid) treated with
-     tazemetostat vs DMSO in sensitive WT and resistant clones E1/F2 (DESeq2
-     peak-normalized counts, n=18).
+     tazemetostat vs DMSO in safe-harbor WT control and engineered biallelic
+     RB1-knockout tazemetostat-resistant clones E1/F2 (DESeq2 peak-normalized
+     counts, n=18).
   5. GSE298094 (PMID: 41501210): VCaP and 22Rv1 CRPC prostate cancer (48h, 1 uM)
      head-to-head EZH2-VHL PROTAC-6272 vs VHL-inactive control 6286 vs catalytic
      tazemetostat (EPZ-6438) vs DMSO (integer raw counts, n=24).
-  6. GSE270769 (PMID: 39112519): T47D-TR breast cancer head-to-head EZH2-VHL
-     PROTAC MS177 vs inactive enantiomer MS177N1 vs catalytic EPZ-6438 vs DMSO
-     (DESeq2 variance-stabilized log2 matrix, n=10 unique profiles across 3 files).
-  7. GSE329205 (2026): NCI-H146 SCLC treated with dual EZH1/2 inhibitor
-     valemetostat (2.5 uM, 9d) vs vehicle (STAR-Salmon raw counts, n=6).
-  8. GSE270683 (2024): Primary healthy-donor human megakaryocytes (n=3 donors)
+  6. GSE270769 (PMID: 39112519): T47D-TR breast cancer EZH2-CRBN PROTAC MS177
+     vs inactive CRBN-control MS177N1 (48h, 0.125% DMSO) and separate catalytic
+     EPZ-6438 (30h, 0.05% DMSO) contrasts (contrast-specific DESeq2 VST
+     matrices; mean VST deltas, not literal raw log2FC; n=10 unique profiles).
+  7. GSE329205 (PMID: 41659399, bioRxiv Jan 2026): NCI-H146 SCLC treated with
+     dual EZH1/2 inhibitor valemetostat (2.5 uM, 9d) vs vehicle (STAR-Salmon
+     raw counts, n=6).
+  8. GSE270683 (Daiichi Sankyo, submitted 2024 / released Jun 2026): Primary
+     healthy-donor marrow CD34+-derived human megakaryocytes (n=3 paired donors)
      treated with valemetostat (1 uM, 7d) vs DMSO (RSEM expected counts, n=6).
 
 Methodological Rigor:
@@ -408,14 +412,14 @@ def main() -> None:
         ["GSE232612:NT-V-1", "GSE232612:NT-V-2", "GSE232612:NT-V-3"],
     )
 
-    # --- Cohort 4: GSE213845 (G-401 SMARCB1-null rhabdoid, Tazemetostat WT vs resistant E1/F2) ---
+    # --- Cohort 4: GSE213845 (G-401 SMARCB1-null rhabdoid, Tazemetostat safe-harbor WT vs engineered RB1-KO E1/F2) ---
     df213 = pd.read_csv(download_geo_if_missing("GSE213845_Table_DESeq2_AllNormalizedCounts_PeakNorm.txt.gz"), sep="\t", index_col=0)
     df213_num = df213.apply(pd.to_numeric, errors="coerce").fillna(0.0)
     m213, l213 = dedup_by_symbol(np.log2(df213_num + 1.0), pd.Series(df213_num.index.astype(str), index=df213_num.index), df213_num.mean(axis=1))
     for clone, label in [
-        ("WT", "G-401 WT (SMARCB1-null Rhabdoid, Sensitive)"),
-        ("E1", "G-401 E1 (SMARCB1-null Rhabdoid, TAZ-Resistant)"),
-        ("F2", "G-401 F2 (SMARCB1-null Rhabdoid, TAZ-Resistant)"),
+        ("WT", "G-401 WT (SMARCB1-null Rhabdoid, Safe-Harbor Ctrl, Sensitive)"),
+        ("E1", "G-401 E1 (SMARCB1-null Rhabdoid, Engineered RB1-KO, TAZ-Resistant)"),
+        ("F2", "G-401 F2 (SMARCB1-null Rhabdoid, Engineered RB1-KO, TAZ-Resistant)"),
     ]:
         tc = [f"{clone}_TAZ_1", f"{clone}_TAZ_2", f"{clone}_TAZ_3"]
         cc = [f"{clone}_DMSO_1", f"{clone}_DMSO_2", f"{clone}_DMSO_3"]
@@ -450,24 +454,24 @@ def main() -> None:
                 [f"GSE298094:{c}" for c in tcols], [f"GSE298094:{c}" for c in dmso],
             )
 
-    # --- Cohort 6: GSE270769 (T47D-TR breast cancer: MS177 PROTAC vs MS177N1 inactive vs EPZ-6438, DESeq2 VSD log2) ---
+    # --- Cohort 6: GSE270769 (T47D-TR breast cancer: CRBN PROTAC MS177 & MS177N1 [48h, 0.125% DMSO] vs separate EPZ-6438 [30h, 0.05% DMSO], contrast-specific DESeq2 VST) ---
     for tag, mod, arm_txt, fn in [
-        ("MS177", "EZH2_VHL_PROTAC_MS177", "MS177 EZH2-VHL PROTAC vs DMSO", "GSE270769_T47DTR_MS177_vs_DMSO_DGEcount_vsdDESeq.tsv.gz"),
-        ("MS177N1", "VHL_Inactive_Ctrl_MS177N1", "MS177N1 inactive enantiomer vs DMSO", "GSE270769_T47DTR_MS177N1_vs_DMSO_DGEcount_vsdDESeq.tsv.gz"),
-        ("EPZ6438", "Catalytic_EZH2i_Tazemetostat", "Tazemetostat EPZ-6438 vs DMSO", "GSE270769_T47DTR_EPZ6438_vs_DMSO_DGEcount_vsdDESeq.tsv.gz"),
+        ("MS177", "EZH2_CRBN_PROTAC_MS177", "MS177 EZH2-CRBN PROTAC (48h, 0.125% DMSO) vs matched DMSO", "GSE270769_T47DTR_MS177_vs_DMSO_DGEcount_vsdDESeq.tsv.gz"),
+        ("MS177N1", "CRBN_Inactive_Ctrl_MS177N1", "MS177N1 inactive CRBN control (48h, 0.125% DMSO) vs matched DMSO", "GSE270769_T47DTR_MS177N1_vs_DMSO_DGEcount_vsdDESeq.tsv.gz"),
+        ("EPZ6438", "Catalytic_EZH2i_Tazemetostat", "Tazemetostat EPZ-6438 (30h, 0.05% DMSO) vs matched DMSO", "GSE270769_T47DTR_EPZ6438_vs_DMSO_DGEcount_vsdDESeq.tsv.gz"),
     ]:
         df270 = pd.read_csv(download_geo_if_missing(fn), sep="\t")
         gcol = df270.columns[0]
         dmso_c = [c for c in df270.columns[1:] if "DMSO" in c]
         trt_c = [c for c in df270.columns[1:] if "DMSO" not in c]
         num270 = df270[dmso_c + trt_c].apply(pd.to_numeric, errors="coerce")
-        # Verified log2 VSD scale (range ~7.5-17.5); do NOT apply log2 again!
+        # Verified contrast-specific DESeq2 VST scale (range ~7.5-17.5); differences are mean VST units, not literal raw log2FC.
         assert float(num270.max().max()) < 30.0, "Unexpected non-log scale in GSE270769"
         m270, l270 = dedup_by_symbol(num270, df270[gcol], num270.mean(axis=1))
         register_contrast(
             f"GSE270769_T47DTR_{tag}_vs_DMSO", "GSE270769", "39112519",
             "T47D-TR (Tamoxifen-Resistant Breast Cancer)", mod, arm_txt,
-            "Deposited DESeq2 VSD (pre-logged log2 scale)",
+            "Contrast-specific DESeq2 VST (mean VST delta, not raw log2FC)",
             len(trt_c), len(dmso_c), len(df270),
             run_de_contrast(m270, l270, trt_c, dmso_c, is_vsd=True),
             [f"GSE270769:{c}" for c in trt_c], [f"GSE270769:{c}" for c in dmso_c],
@@ -478,7 +482,7 @@ def main() -> None:
     l2_329, lin_329 = raw_counts_to_log2_cpm_and_mean_cpm(df329_raw[c329])
     m329, l329 = dedup_by_symbol(l2_329, df329_raw["gene_name"], lin_329)
     register_contrast(
-        "GSE329205_H146_Valemetostat_9d", "GSE329205", "Unlinked_GEO_2026",
+        "GSE329205_H146_Valemetostat_9d", "GSE329205", "41659399",
         "NCI-H146 (Small Cell Lung Cancer)", "Dual_EZH1_2i_Valemetostat",
         "Valemetostat (2.5 uM, 9d) vs Vehicle", "Full-library raw-count log2(CPM+1)",
         3, 3, len(df329_raw),
@@ -487,7 +491,7 @@ def main() -> None:
         ["GSE329205:Control_Rep1", "GSE329205:Control_Rep2", "GSE329205:Control_Rep3"],
     )
 
-    # --- Cohort 8: GSE270683 (Primary Human Healthy-Donor Megakaryocytes, Valemetostat 1 uM 7d, paired RSEM raw counts) ---
+    # --- Cohort 8: GSE270683 (Primary Human Marrow CD34+-Derived Megakaryocytes, Daiichi Sankyo, Valemetostat 1 uM 7d, paired RSEM expected counts) ---
     p270mk = download_geo_if_missing("GSE270683_RAW.tar")
     mk_cols: dict[str, pd.Series] = {}
     with tarfile.open(p270mk) as tf:
@@ -503,9 +507,9 @@ def main() -> None:
     val_mk = sorted([c for c in df_mk.columns if "Val-1k" in c])
     dmso_mk = sorted([c for c in df_mk.columns if "DMSO" in c])
     register_contrast(
-        "GSE270683_PrimaryMK_Valemetostat_7d", "GSE270683", "Unlinked_GEO_2024",
-        "Primary Human Megakaryocytes (n=3 Donors)", "Dual_EZH1_2i_Valemetostat",
-        "Valemetostat (1 uM, 7d) vs DMSO (paired donors)", "Full-library RSEM raw-count log2(CPM+1)",
+        "GSE270683_PrimaryMK_Valemetostat_7d", "GSE270683", "Unlinked_GEO_2026Release",
+        "Primary Human Marrow CD34+-Derived Megakaryocytes (n=3 Donors)", "Dual_EZH1_2i_Valemetostat",
+        "Valemetostat (1 uM, 7d) vs DMSO (paired donors, Daiichi Sankyo)", "Full-library RSEM expected-count log2(CPM+1)",
         3, 3, len(df_mk),
         run_de_contrast(m_mk, l_mk, val_mk, dmso_mk, paired=True),
         [f"GSE270683:{c}" for c in val_mk], [f"GSE270683:{c}" for c in dmso_mk],
@@ -565,6 +569,17 @@ def main() -> None:
         "GSE270769_T47DTR_MS177_vs_DMSO",
         "GSE329205_H146_Valemetostat_9d",
     ]
+    matched_pairs = {
+        ("tazemetostat", "GSE213845_G401_WT_TAZ_vs_DMSO"),
+        ("valemetostat", "GSE329205_H146_Valemetostat_9d"),
+        ("mak683_eedi", "GSE232612_WSUDLCL2_MAK683_vitro"),
+        ("mak683_eedi", "GSE232612_WSUDLCL2_MAK683_vivo"),
+        ("ezh2_crispr_ko", "GSE286456_K422_shEZH2_vs_GOF"),
+        ("ezh2_crispr_ko", "GSE286456_K422_delSBD_vs_GOF"),
+        ("ms177_ezh2_protac", "GSE270769_T47DTR_MS177_vs_DMSO"),
+        ("ms177_ezh2_protac", "GSE298094_VCaP_PROTAC6272_vs_DMSO"),
+        ("ms177_ezh2_protac", "GSE298094_22Rv1_PROTAC6272_vs_DMSO"),
+    }
     conc_rows: list[dict[str, Any]] = []
     for rid in [r["Run_ID"] for r in qc_df.to_dict("records")]:
         for filt_name in ["raw", "noribo", "clean"]:
@@ -604,6 +619,7 @@ def main() -> None:
                     "CellGemma_Run": rid,
                     "Filter_Mode": filt_name,
                     "GEO_Contrast": cid,
+                    "Is_Modality_Matched": (rid, cid) in matched_pairs,
                     "Empirical_DEG_Rule": deg_def,
                     "Background_Genes": len(bg_genes),
                     "Empirical_DEGs_N": len(deg_signs),
@@ -620,9 +636,17 @@ def main() -> None:
                     "Binom_P_vs_50pct": binom_p,
                 })
     conc_df = pd.DataFrame(conc_rows)
-    valid_bp = conc_df["Binom_P_vs_50pct"].notna()
-    conc_df["BH_FDR_q_Binom"] = np.nan
-    conc_df.loc[valid_bp, "BH_FDR_q_Binom"] = multipletests(conc_df.loc[valid_bp, "Binom_P_vs_50pct"], method="fdr_bh")[1]
+    conc_df["BH_FDR_q_Fisher_WithinMode"] = np.nan
+    conc_df["BH_FDR_q_Binom_WithinMode"] = np.nan
+    for fm, idx in conc_df.groupby("Filter_Mode").groups.items():
+        sub_fp = conc_df.loc[idx, "Sign_Fisher_P"]
+        vf = sub_fp.notna()
+        if vf.any():
+            conc_df.loc[sub_fp[vf].index, "BH_FDR_q_Fisher_WithinMode"] = multipletests(sub_fp[vf], method="fdr_bh")[1]
+        sub_bp = conc_df.loc[idx, "Binom_P_vs_50pct"]
+        vb = sub_bp.notna()
+        if vb.any():
+            conc_df.loc[sub_bp[vb].index, "BH_FDR_q_Binom_WithinMode"] = multipletests(sub_bp[vb], method="fdr_bh")[1]
     conc_df.to_csv(BASE_DIR / "cellgemma_ezh2_concordance_audit.csv", index=False)
 
     print("\n--- Cohort Metadata Summary ---")

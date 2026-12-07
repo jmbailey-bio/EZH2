@@ -7,11 +7,13 @@ T05,Positive_VHL,"All VHL degraders verified as unmethylated (S,2S,4R)-VH032",Tr
 T06,Positive_MedChem,MAK683-based EZH2-DEG-4/5/6 eliminate unsubstituted furan ring present in UNC6852,True,"UNC6852_furan=True, DEG4-6_furan_free=True"
 T07,Positive_hERG,Basic aliphatic amines neutralized (BasN=0) on EZH2-DEG-1..5,True,"BasN=[0, 0, 0, 0, 0]"
 T08,Positive_Uniqueness,All 16 compounds have unique InChIKeys,True,unique=16/16
-T09,Negative_Control,Reject benzylic-methylated Me-VH032 (CID 122422951),True,Missing_Unmethylated_VH032_Core
-T10,Negative_Control,"Reject inactive cis-(S,2S,4S)-VH032 diastereomer",True,"Wrong_VH032_Stereo([('S', 'S', 'S')])"
-T11,Negative_Control,Reject (R)-glutarimide C4-lenalidomide enantiomer,True,Wrong_Glutarimide_Stereo(['R'])
-T12,Negative_Control,Reject C5-substituted lenalidomide regioisomer,True,Missing_C4_Lenalidomide_Core
-T13,Negative_Control,Reject C7-substituted lenalidomide regioisomer,True,Missing_C4_Lenalidomide_Core
-T14,Negative_Control,Detect unassigned racemic glutarimide stereocenter,True,"unassigned=[(12, '?')]"
-T15,Negative_Control,Reject chemically invalid pentavalent carbon SMILES,True,parsed=None
-T16,Positive_Identity,7 clinical/CCD benchmarks match exact PubChem/RCSB InChIKeys,True,mismatches={}
+T09,Negative_Control,Reject authentic free-amine (S)-Me-VH032 (CID 122422951),True,"IK=JOSFQWNOUSNZBP-UUZHKXTQSA-N, Missing_Unmethylated_VH032_Core"
+T10,Negative_Control,Reject N-acetyl-(S)-Me-VH032 benzylic-methylated analogue,True,"IK=JAHUHEDUDMTTTF-COWZOJLOSA-N, Missing_Unmethylated_VH032_Core"
+T11,Negative_Control,"Reject inactive cis-(S,2S,4S)-VH032 diastereomer",True,"Wrong_VH032_Stereo([('S', 'S', 'S')])"
+T12,Negative_Control,Reject (R)-glutarimide C4-lenalidomide enantiomer,True,Wrong_Glutarimide_Stereo(['R'])
+T13,Negative_Control,Reject C5-substituted lenalidomide regioisomer,True,Missing_C4_Lenalidomide_Core
+T14,Negative_Control,Reject C7-substituted lenalidomide regioisomer,True,Missing_C4_Lenalidomide_Core
+T15,Negative_Control,Detect unassigned racemic glutarimide stereocenter,True,"unassigned=[(12, '?')]"
+T16,Negative_Control,Reject chemically invalid pentavalent carbon SMILES,True,parsed=None
+T17,Positive_Identity,7 exact full-InChIKey + 3 connectivity-verified resolved-stereo benchmarks,True,"full_mismatches={}, conn_mismatches={}"
+T18,Positive_Warhead,Intact chiral GSK126 in DEG-2/3 and furan-free MAK683 phenyl core in DEG-4/5/6,True,"DEG2_3_intact_GSK126=True, DEG4_6_MAK_core=True"

@@ -23,12 +23,12 @@ PDB,Pocket,Ligand_CCD,Ligand_Name,Rank,Atom_Name,Element,BioAsm_SASA_A2,CrystalL
 5IJ8,EZH2_Catalytic_SET_SAL,6BN,Pyridone Inhibitor (Y641N Hs/Ac PRC2),4,C10,C,11.32,11.32,0.0,True
 5IJ8,EZH2_Catalytic_SET_SAL,6BN,Pyridone Inhibitor (Y641N Hs/Ac PRC2),5,C11,C,11.32,11.32,0.0,True
 5IJ8,EZH2_Catalytic_SET_SAL,6BN,Pyridone Inhibitor (Y641N Hs/Ac PRC2),6,O35,O,7.37,7.37,0.0,True
-4W2R,EZH2_Catalytic_SET_SAL,CJD,Pyridone Inhibitor CJD (Hs/Ac PRC2),1,CL24,CL,23.38,23.38,0.0,True
-4W2R,EZH2_Catalytic_SET_SAL,CJD,Pyridone Inhibitor CJD (Hs/Ac PRC2),2,O28,O,17.41,17.41,0.0,True
-4W2R,EZH2_Catalytic_SET_SAL,CJD,Pyridone Inhibitor CJD (Hs/Ac PRC2),3,C11,C,7.55,7.55,0.0,True
-4W2R,EZH2_Catalytic_SET_SAL,CJD,Pyridone Inhibitor CJD (Hs/Ac PRC2),4,C10,C,7.55,7.55,0.0,True
-4W2R,EZH2_Catalytic_SET_SAL,CJD,Pyridone Inhibitor CJD (Hs/Ac PRC2),5,N17,N,4.1,4.1,0.0,True
-4W2R,EZH2_Catalytic_SET_SAL,CJD,Pyridone Inhibitor CJD (Hs/Ac PRC2),6,O19,O,3.35,3.35,0.0,True
+4W2R,EZH2_Catalytic_SET_SAL,CJD,Mevrometostat / PF-06821497 (Hs/Ac PRC2),1,CL24,CL,23.38,23.38,0.0,True
+4W2R,EZH2_Catalytic_SET_SAL,CJD,Mevrometostat / PF-06821497 (Hs/Ac PRC2),2,O28,O,17.41,17.41,0.0,True
+4W2R,EZH2_Catalytic_SET_SAL,CJD,Mevrometostat / PF-06821497 (Hs/Ac PRC2),3,C11,C,7.55,7.55,0.0,True
+4W2R,EZH2_Catalytic_SET_SAL,CJD,Mevrometostat / PF-06821497 (Hs/Ac PRC2),4,C10,C,7.55,7.55,0.0,True
+4W2R,EZH2_Catalytic_SET_SAL,CJD,Mevrometostat / PF-06821497 (Hs/Ac PRC2),5,N17,N,4.1,4.1,0.0,True
+4W2R,EZH2_Catalytic_SET_SAL,CJD,Mevrometostat / PF-06821497 (Hs/Ac PRC2),6,O19,O,3.35,3.35,0.0,True
 5HYN,EZH2_Catalytic_Reference,SAH,SAH + H3K27M (Human PRC2 Y641N),1,O,O,11.38,11.38,0.0,True
 5HYN,EZH2_Catalytic_Reference,SAH,SAH + H3K27M (Human PRC2 Y641N),2,O2',O,11.38,11.38,0.0,True
 5HYN,EZH2_Catalytic_Reference,SAH,SAH + H3K27M (Human PRC2 Y641N),3,C2,C,11.32,11.32,0.0,True

@@ -48,7 +48,7 @@ PDB_ATLAS: list[dict[str, Any]] = [
     {"pdb": "5WG6", "pocket": "EZH2_Catalytic_SET_SAL", "lig": "A9G", "lig_name": "GSK126 (Clinical SAM-competitive)", "pmid": "29904056", "method": "X-ray", "species_note": "Human PRC2"},
     {"pdb": "5IJ7", "pocket": "EZH2_Catalytic_SET_SAL", "lig": "6BN", "lig_name": "Pyridone Inhibitor (WT Hs/Ac PRC2)", "pmid": "27122193", "method": "X-ray", "species_note": "Hs/Ac chimera EZH2 + Hs EED/SUZ12"},
     {"pdb": "5IJ8", "pocket": "EZH2_Catalytic_SET_SAL", "lig": "6BN", "lig_name": "Pyridone Inhibitor (Y641N Hs/Ac PRC2)", "pmid": "27122193", "method": "X-ray", "species_note": "Hs/Ac chimera EZH2 Y641N + Hs EED/SUZ12"},
-    {"pdb": "4W2R", "pocket": "EZH2_Catalytic_SET_SAL", "lig": "CJD", "lig_name": "Pyridone Inhibitor CJD (Hs/Ac PRC2)", "pmid": "29211475", "method": "X-ray", "species_note": "Hs/Ac chimera EZH2 + Hs EED/SUZ12"},
+    {"pdb": "4W2R", "pocket": "EZH2_Catalytic_SET_SAL", "lig": "CJD", "lig_name": "Mevrometostat / PF-06821497 (Hs/Ac PRC2)", "pmid": "29211475", "method": "X-ray", "species_note": "Hs/Ac chimera EZH2 + Hs EED/SUZ12"},
     {"pdb": "5HYN", "pocket": "EZH2_Catalytic_Reference", "lig": "SAH", "lig_name": "SAH + H3K27M (Human PRC2 Y641N)", "pmid": "27121947", "method": "X-ray", "species_note": "Human PRC2 Y641N"},
     {"pdb": "4MI5", "pocket": "EZH2_Apo_SET_Reference", "lig": None, "lig_name": "Apo Autoinhibited Human EZH2 SET", "pmid": "24367637", "method": "X-ray", "species_note": "Human EZH2 SET only"},
     # Group B: 2026 Quaternary Allosteric SAL-SRM-I-SET-EED Interface
@@ -107,7 +107,9 @@ def clean_zero(val: float, ndigits: int = 2) -> float:
 
 def map_746_to_751(pos_746: int) -> int:
     """Exact isoform mapping: Q15910-1 (746 aa) -> ENST00000320356 / NM_004456.5 (751 aa).
-    Alternative 5-aa splice insertion occurs at 3' end of Exon 8 (after aa 298)."""
+    On chr7 minus strand, 15-bp splice extension chr7:148826454-148826468 replaces
+    short-isoform P298 with RKCNYS in the 751-aa isoform; residues 1-297 agree
+    identically and residues >=299 shift by +5."""
     return pos_746 + 5 if pos_746 > 298 else pos_746
 
 
@@ -349,11 +351,54 @@ def min_dist_to_residue(lig_coords: np.ndarray, res: gemmi.Residue | None) -> fl
     return float(d)
 
 
+def kabsch_align_coords(
+    mobile_ref: np.ndarray,
+    target_ref: np.ndarray,
+    query_coords: np.ndarray,
+) -> tuple[np.ndarray, float]:
+    """Rigid-body Kabsch superposition of mobile_ref onto target_ref; returns
+    (transformed query_coords, C-alpha RMSD in Angstroms)."""
+    mc = mobile_ref.mean(axis=0)
+    tc = target_ref.mean(axis=0)
+    P = mobile_ref - mc
+    Q = target_ref - tc
+    U, _, Vt = np.linalg.svd(P.T @ Q)
+    R = Vt.T @ U.T
+    if np.linalg.det(R) < 0:
+        Vt[-1, :] *= -1.0
+        R = Vt.T @ U.T
+    aligned_ref = P @ R.T + tc
+    rmsd = float(np.sqrt(np.mean(np.sum((aligned_ref - target_ref) ** 2, axis=1))))
+    transformed = (query_coords - mc) @ R.T + tc
+    return transformed, rmsd
+
+
 def main() -> None:
     print("=== Pillar 4: 16-Structure Human PRC2-EZH2/EED Structural Atlas & Dynamic gemmi SASA ===")
     seq_ezh2 = load_uniprot_seq("Q15910")  # 746 aa canonical
     seq_eed = load_uniprot_seq("O75530")   # 441 aa canonical
     assert len(seq_ezh2) == 746 and len(seq_eed) == 441, "Unexpected canonical UniProt lengths"
+
+    # Pre-load intact human PRC2 reference (5WG6 BioAsm 1) for rigid-body EED overlay modeling
+    ref5_st = gemmi.read_structure(str(download_cif("5WG6")))
+    ref5_bio = gemmi.make_assembly(ref5_st.assemblies[0], ref5_st[0], gemmi.HowToNameCopiedChain.AddNumber)
+    ref5_ez: dict[int, gemmi.Residue] = {}
+    ref5_eed_ca: dict[int, np.ndarray] = {}
+    for ch in ref5_bio:
+        idz, mz = align_chain_to_uniprot(ch, seq_ezh2)
+        ide, me = align_chain_to_uniprot(ch, seq_eed)
+        if idz >= 0.70 and idz >= ide:
+            for r in ch.get_polymer():
+                pos = mz.get((r.seqid.num, r.seqid.icode))
+                if pos is not None:
+                    ref5_ez[pos] = r
+        elif ide >= 0.85:
+            for r in ch.get_polymer():
+                pos = me.get((r.seqid.num, r.seqid.icode))
+                if pos is not None:
+                    ca = r.find_atom("CA", "*")
+                    if ca is not None and ca.occ > 0.0:
+                        ref5_eed_ca[pos] = np.array([ca.pos.x, ca.pos.y, ca.pos.z], dtype=np.float64)
 
     summary_rows: list[dict[str, Any]] = []
     exit_rows: list[dict[str, Any]] = []
@@ -630,6 +675,26 @@ def main() -> None:
         else:
             n_lys_10_25, n_lys_le30, n_lys_zero_occ_excluded = 0, 0, 0
 
+        # Modeled rigid-body overlay onto intact human PRC2 (5WG6) for EED-only complexes lacking EZH2 SET/SAL
+        ov_rmsd = np.nan
+        ov_d_y111 = np.nan
+        ov_d_y661 = np.nan
+        ov_d_c663 = np.nan
+        if entry["pocket"].startswith("EED") and len(lig_coords_bio) > 0 and eed_res_map:
+            mob_ca = {}
+            for pos, r in eed_res_map.items():
+                ca = r.find_atom("CA", "*")
+                if ca is not None and ca.occ > 0.0:
+                    mob_ca[pos] = np.array([ca.pos.x, ca.pos.y, ca.pos.z], dtype=np.float64)
+            common_p = sorted(set(mob_ca) & set(ref5_eed_ca))
+            if len(common_p) >= 200:
+                P_arr = np.array([mob_ca[p] for p in common_p], dtype=np.float64)
+                Q_arr = np.array([ref5_eed_ca[p] for p in common_p], dtype=np.float64)
+                lig_aln, ov_rmsd = kabsch_align_coords(P_arr, Q_arr, lig_coords_bio)
+                ov_d_y111 = min_dist_to_residue(lig_aln, ref5_ez.get(111))
+                ov_d_y661 = min_dist_to_residue(lig_aln, ref5_ez.get(661))
+                ov_d_c663 = min_dist_to_residue(lig_aln, ref5_ez.get(663))
+
         summary_rows.append({
             "PDB": pid,
             "Pocket": entry["pocket"],
@@ -644,7 +709,7 @@ def main() -> None:
             "CCD_HeavyAtoms": ccd_heavy,
             "Model_HeavyAtoms_OccGt0": len(lig_atoms_bio),
             "Ligand_ZeroOcc_Dropped": lig_occ_zero_dropped,
-            "CCD_Graph_Match": (len(lig_atoms_bio) == ccd_heavy) if lig_code else True,
+            "CCD_HeavyAtom_Count_Match": (len(lig_atoms_bio) == ccd_heavy) if lig_code else np.nan,
             "EZH2_Chain": ez_ch_name,
             "EED_Chain": eed_ch_name,
             "Dist_I109_A": clean_zero(d_i109, 2),
@@ -660,6 +725,10 @@ def main() -> None:
             "Dist_EED_W364_A": clean_zero(d_eed_w364, 2),
             "Dist_EED_Y365_A": clean_zero(d_eed_y365, 2),
             "InterPocket_Y661_to_EEDY365_CA_A": clean_zero(inter_pocket_d, 2),
+            "Overlay5WG6_EED_CA_RMSD_A": clean_zero(ov_rmsd, 2),
+            "Modeled_Overlay_Dist_Y111_A": clean_zero(ov_d_y111, 2),
+            "Modeled_Overlay_Dist_Y661_A": clean_zero(ov_d_y661, 2),
+            "Modeled_Overlay_Dist_C663_A": clean_zero(ov_d_c663, 2),
             "Top_Exit_Atom": top_exit_atom,
             "TopExit_BioAsm_SASA_A2": clean_zero(top_exit_bio_sasa, 2),
             "TopExit_Lattice_SASA_A2": clean_zero(top_exit_lat_sasa, 2) if not is_cryoem else np.nan,
@@ -683,12 +752,14 @@ def main() -> None:
 
     print("\n--- 16-Structure PRC2-EZH2/EED Structural Atlas Summary ---")
     cols_show = [
-        "PDB", "Pocket", "Resolution_A", "Ligand_CCD", "CCD_Graph_Match",
-        "Dist_Y111_A", "Dist_Y661_Y666_A", "Dist_EED_Y148_A", "InterPocket_Y661_to_EEDY365_CA_A",
+        "PDB", "Pocket", "BioAssembly_Used", "Resolution_A", "Ligand_CCD", "CCD_HeavyAtom_Count_Match",
+        "Dist_Y111_A", "Dist_Y661_Y666_A", "Modeled_Overlay_Dist_Y111_A", "Modeled_Overlay_Dist_Y661_A",
         "Top_Exit_Atom", "TopExit_BioAsm_SASA_A2", "TopExit_DeltaSASA_Packing_A2", "Exposed_Lys_10_25A_N",
     ]
     print(sum_df[cols_show].to_string(index=False))
-    print(f"\nTotal observed-NZ exposed surface lysines (SC SASA >= 40 A^2, <= 30 A): {len(lys_df)}, in 10-25 A window: {int(lys_df['In_Optimal_10_25A_Window'].sum())}")
+    uniq_le30 = lys_df[["Subunit", "Canonical_Pos"]].drop_duplicates()
+    uniq_10_25 = lys_df[lys_df["In_Optimal_10_25A_Window"]][["Subunit", "Canonical_Pos"]].drop_duplicates()
+    print(f"\nTotal observed-NZ exposed surface lysine observations (SC SASA >= 40 A^2, <= 30 A): {len(lys_df)} ({len(uniq_le30)} unique subunit/position pairs); in 10-25 A window: {int(lys_df['In_Optimal_10_25A_Window'].sum())} ({len(uniq_10_25)} unique pairs)")
 
 
 if __name__ == "__main__":
