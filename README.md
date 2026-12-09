@@ -2,7 +2,7 @@
 
 Not yet passed internal AI review.
 
-[![Verified Reproducible](https://github.com/jmbailey-bio/EZH2/actions/workflows/verify.yml/badge.svg)](https://github.com/jmbailey-bio/EZH2/actions/workflows/verify.yml)
+[![Source and artifact checks](https://github.com/jmbailey-bio/EZH2/actions/workflows/verify.yml/badge.svg)](https://github.com/jmbailey-bio/EZH2/actions/workflows/verify.yml)
 
 **Author:** Jacob M. Bailey (`Independent Researcher`, ORCID [0009-0000-6433-5772](https://orcid.org/0009-0000-6433-5772))  
 **Preprint:** [EZH2_Translational_Pharmacology_Preprint.pdf](EZH2_Translational_Pharmacology_Preprint.pdf) ([Markdown source](EZH2_Translational_Pharmacology_Preprint.md))  
@@ -12,7 +12,7 @@ Not yet passed internal AI review.
 
 ## Study Overview
 
-This repository contains the complete, offline-reproducible code, tracked summary CSV tables, 300-DPI publication figures, and compiled preprint for a five-pillar translational pharmacology audit of human **EZH2 / PRC2** (`ENSG00000106462`, UniProt `Q15910-1` [746 aa] / `NM_004456.5` [751 aa]) following the March 6–9, 2026 Ipsen-market voluntary withdrawal of tazemetostat (`TAZVERIK`, `SYMPHONY-1` `NCT04224493` `18/318 [5.7%]` vs. `0%` hematologic SPMs; Eisai March 19, 2026 Japanese discontinuation directive) and June 22, 2026 FDA withdrawal of `NDA 211723` (`91 FR 37120`):
+This repository contains the complete code, tracked summary CSV tables, 300-DPI publication figures, and compiled preprint for a five-pillar translational pharmacology audit of human **EZH2 / PRC2** (`ENSG00000106462`, UniProt `Q15910-1` [746 aa] / `NM_004456.5` [751 aa]) following the March 6–9, 2026 Ipsen-market voluntary withdrawal of tazemetostat (`TAZVERIK`, `SYMPHONY-1` `NCT04224493` `18/318 [5.7%]` vs. `0%` hematologic SPMs; Eisai March 19, 2026 Japanese discontinuation directive) and June 22, 2026 FDA withdrawal of `NDA 211723` (`91 FR 37120`):
 
 1. **Functional Genomics & 5-Day PRISM Concordance Audit (`depmap_ezh2_analysis.py`):**
    - Broad DepMap `24Q4` (`N = 1,178` models; `1,129` PatientID donors), Open Targets `26.12` (`N = 1,361` models; `1,310` donor clusters), and Broad PRISM `24Q2` (`13` reagent rows across `12` compounds).
