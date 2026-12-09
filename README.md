@@ -1,5 +1,7 @@
 # PRC2 Genetic Buffering, Multi-Cohort Perturbation Transcriptomics, FDA FAERS Pharmacovigilance, and Structure-Guided EZH2/EED Degrader Design
 
+Not yet passed internal AI review.
+
 [![Verified Reproducible](https://github.com/jmbailey-bio/EZH2/actions/workflows/verify.yml/badge.svg)](https://github.com/jmbailey-bio/EZH2/actions/workflows/verify.yml)
 
 **Author:** Jacob M. Bailey (`Independent Researcher`, ORCID [0009-0000-6433-5772](https://orcid.org/0009-0000-6433-5772))  
